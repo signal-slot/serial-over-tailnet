@@ -5,7 +5,8 @@ a net name, or NC for a pin deliberately left open.
 
 Two USB-C ports, A and B, are built the same. Either takes the charger or PC and the other
 the target; the TUSB320LAI of each port tells which is which, and the LM66200 passes the
-5 V of the port that supplies it. A 4-pin connector carries a UART at the target's voltage.
+5 V of the port that supplies it. A 3-pin connector (G, TX, RX) carries a UART at 3.3 V or
+1.8 V, chosen with a slide switch.
 """
 
 NC = None
@@ -107,16 +108,24 @@ PARTS = [
      {"1": "+3V3", "2": "GND", "3": "UART_RX", "4": "TGT_RX", "5": "GND", "6": "VREF"}),
     ("U11", "Power_Protection:USBLC6-2SC6", "USBLC6-2SC6", "Package_TO_SOT_SMD:SOT-23-6", "C7519", usblc6("A")),
     ("U12", "Power_Protection:USBLC6-2SC6", "USBLC6-2SC6", "Package_TO_SOT_SMD:SOT-23-6", "C7519", usblc6("B")),
-    ("J3", "Connector_Generic:Conn_01x04", "UART", "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Horizontal", "C32713263",
-     {"4": "GND", "3": "J3_TX", "2": "J3_RX", "1": "VREF_EXT"}),   # pin 1 is the right-hand hole
-    # VREF, the target side's supply of the level translators: the header's VREF pin, or
-    # 3.3 V for a target wired with three wires only (GND, TX, RX). The common contact is
-    # pin 2, the tabs are the cover.
+    ("J3", "Connector_Generic:Conn_01x03", "UART", "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Horizontal", "C32713262",
+     {"3": "GND", "2": "J3_TX", "1": "J3_RX"}),   # pin 1 is the right-hand hole
+    # VREF, the target side's supply of the level translators: 3.3 V or 1.8 V. Target
+    # consoles on single-board computers are one or the other; a header pin for the
+    # target's own voltage cost a fourth wire.
+    # The common contact is pin 2, the tabs are the cover.
     ("SW2", "local:MSK12C02", "VREF", "local:MSK12C02", "C431540",
-     {"1": "+3V3", "2": "VREF", "3": "VREF_EXT", "4": "GND"}),
+     {"1": "+3V3", "2": "VREF", "3": "+1V8", "4": "GND"}),
+    # 1.8 V for VREF: the translators draw microamps.
+    ("U13", "Regulator_Linear:AP2112K-1.8", "AP2112K-1.8", "Package_TO_SOT_SMD:SOT-23-5", "C176944",
+     {"1": "+3V3", "2": "GND", "3": "+3V3", "4": NC, "5": "+1V8"}),
     ("SW1", "Switch:SW_Push", "BOOT", "Button_Switch_SMD:SW_Push_1P1T_XKB_TS-1187A", "C318884", {"1": "BOOT", "2": "GND"}),
     ("D1", "Device:LED", "red", "LED_SMD:LED_0603_1608Metric", "C2286", {"1": "GND", "2": "LED_A"}),
 ]
+# M2 mounting holes for a case, in the three corners that have room (layout.py). Not plated: the two at the top are in
+# the bare strip under the antenna.
+for _ref in ("H1", "H2", "H3"):
+    PARTS.append((_ref, "Mechanical:MountingHole", "M2", "MountingHole:MountingHole_2.2mm_M2", "", {}))
 
 
 # JLCPCB part numbers by value (0402 1 % resistors; X5R/X7R capacitors), as found on
@@ -178,9 +187,11 @@ r("R9", "200k", "+3V3", "ID_B")
 c("C8", "100n", "+3V3")
 c("C9", "100n", "+3V3")
 c("C10", "100n", "+3V3")
-# UART at the target's voltage
+# UART at 3.3 V or 1.8 V
 c("C11", "100n", "+3V3")
 c("C12", "100n", "VREF")
+c("C20", "1u", "+3V3")              # AP2112K-1.8 input and output
+c("C21", "1u", "+1V8")
 # 330 ohm keeps a TX-to-TX miswire under the translators' 24 mA output rating.
 r("R18", "330", "TGT_TX", "J3_TX")
 r("R19", "330", "J3_RX", "TGT_RX")

@@ -3,3 +3,14 @@
 # tombstone). Where tracks leave room for a single spoke, that spoke is enough.
 (rule "a single thermal spoke is enough"
   (constraint min_resolved_spokes 1))
+# The upper mounting holes are in the strip under the antenna, which the module's
+# courtyard covers (gen_pcb.py cuts its keep-out back around them).
+(rule "mounting holes in the antenna strip"
+  (condition "A.Reference == 'U1' && B.Reference == 'H*'")
+  (constraint courtyard_clearance (min -30mm)))
+# The ESD part below each USB-C connector sits between the connector and the corner's
+# mounting hole. The connector's courtyard is 0.85 mm wider than its shell on that side;
+# the two overlap by 0.2 mm, which leaves 1 mm between the shell and the part.
+(rule "ESD part beside the USB-C connector"
+  (condition "(A.Reference == 'J1' && B.Reference == 'U11') || (A.Reference == 'J2' && B.Reference == 'U12')")
+  (constraint courtyard_clearance (min -0.3mm)))

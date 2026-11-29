@@ -4,17 +4,18 @@ A board of our own for the adapter, around the ESP32-S3-MINI-1-N4R2 module, whic
 the Japanese radio certification (技適 201-230385) that the YD-ESP32-S3 boards we tested
 on do not.
 
-*The design has not been built or tested yet. Everything below about how it behaves is
-what the schematic says, not what a board did.*
+*The first revision was made, and its USB host, port switching and 3.3 V UART were
+tested on it. This design, the second revision, changes the UART header and where VREF
+comes from and adds mounting holes; it has not been made yet.*
 
 [日本語](README-ja.md)
 
 ## What it is
 
-- 35.1 × 26.7 mm, four layers, parts on both sides, 68 parts, all placed by JLCPCB
+- 35.3 × 26.7 mm, four layers, parts on both sides, 71 parts, all placed by JLCPCB
   (Standard assembly: the module and the TUSB320 are "Standard only" parts there, and
   the board has parts on both sides).
-- Two identical USB-C ports, one at each end. Either one can be the port the PC side
+- Two identical USB-C ports, one at each end, halfway across the board's 26.7 mm. Either one can be the port the PC side
   plugs into; the other then powers and talks to the target. A TUSB320LAI per port reads
   the cable's orientation and role over I2C, an LM66200 picks whichever port delivers
   5 V, and a TS3USB221 switches the module's USB to the other port. The LM66200's status
@@ -22,11 +23,16 @@ what the schematic says, not what a board did.*
   firmware runs. 5 V to the target goes through an AP22653 current limiter (490 mA) per
   port, which the firmware turns on while that port's detector sees a sink attached.
 - A 2.54 mm right-angle pin header (on the top, pins out of the long edge) for a
-  target's UART: G, TX, RX, V. TX and RX go through two SN74LVC1T45 level translators
-  whose target side is supplied by VREF, so a 1.8 V or 3.3 V target works; 330 Ω in
-  series keeps a TX-to-TX miswire harmless. VREF comes from the header's V pin, or from the board's
-  3.3 V when the slide switch next to the header is on `3V3` (for a target wired with
-  three wires only). The module measures VREF on IO1.
+  target's UART: G, TX, RX. TX and RX go through two SN74LVC1T45 level translators
+  whose target side is supplied by VREF, which the slide switch next to the header sets
+  to 3.3 V or 1.8 V (an AP2112K-1.8). `1V8` and `3V3` are printed on both sides of the
+  board at the switch's two ends; the knob selects the voltage on its side. Consoles of
+  single-board computers are one or the other. 330 Ω in series keeps a TX-to-TX miswire
+  harmless. The module measures VREF on IO1, so `status` shows the switch's position too.
+- Three M2 mounting holes, not plated: the two upper corners and the lower left one (the
+  VREF switch fills the fourth corner). The upper two are in the bare strip under the
+  antenna; the module's keep-out is cut back around them only. They take plastic
+  screws (a metal one detunes the antenna a little).
 - USB ESD protection (USBLC6-2SC6) on both ports, a BOOT button, a red LED, test pads for
   the module's UART0, EN, 5 V, 3.3 V and ground.
 - The module's antenna sits over a 5 mm strip of bare board, without copper on any layer;
@@ -136,8 +142,8 @@ clearance, 0.3 mm drill / 0.5 mm vias, 0.25 mm from copper to the board edge (JL
 - No board has been made. The circuit, the firmware's control of it and the radio range
   with the antenna over the board are untested.
 - How the Japanese certification must be shown on a product that embeds the module.
-- The slide switch's positions: from the maker's drawing the knob towards the `3V3` label
-  selects 3.3 V. The firmware can read the result on IO1 either way.
+- The slide switch's positions: the knob towards the `3V3` label selects 3.3 V, tested on
+  the first revision. The `1V8` side is new in the second and untested.
 - `cpl.csv` has been checked against JLCPCB's footprints numerically, not yet against a
   placement preview made from this version of the file (see Ordering).
 - The 22 µF 6.3 V capacitor on 3.3 V is worth about half its rating at that bias; the

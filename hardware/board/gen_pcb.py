@@ -9,6 +9,7 @@ stick out over the edge. No layer has copper there (the module's footprint carri
 keep-out).
 """
 import json
+import math
 import os
 import sys
 
@@ -21,7 +22,7 @@ import layout  # noqa: E402
 
 FOOTPRINTS = "/usr/share/kicad/footprints"
 # The board is LENGTH x (HEIGHT + ANTENNA) mm. BOARD_LENGTH=<mm> tries another length.
-LENGTH, HEIGHT = float(os.environ.get("BOARD_LENGTH", 35.2)), 21.7
+LENGTH, HEIGHT = float(os.environ.get("BOARD_LENGTH", 35.3)), 21.7
 ANTENNA = 5.0                 # bare board above y = 0, under the antenna
 # The module's antenna area (5.05 mm from its top edge, which sits 0.15 mm inside the
 # board edge) ends at y = 0.2; the copper fills start below it, above the module's first
@@ -35,6 +36,10 @@ B = "bottom"
 
 def placed(ref):
     return layout.placed(ref, LENGTH)
+
+
+def module_keepouts(board):
+    return [z for z in board.FindFootprintByReference("U1").Zones() if z.GetIsRuleArea()]
 
 
 def mm(v):
@@ -184,23 +189,42 @@ def main():
                 fp.Remove(item)
 
     # Labels: the UART header's pins on the bottom, under its holes (the header's body is
-    # on the top), the VREF switch's two positions on the top, by the edge (the switch is
-    # on the bottom).
+    # on the top). The VREF switch's two positions, larger, on both sides at the knob's two
+    # ends: the knob sits toward the voltage it selects (pin 3, 1.8 V, on the left as seen
+    # from the top; pin 1, 3.3 V, on the right).
     header = placed("J3")
     switch = placed("SW2")
-    left = header[0] - 7.62          # the header's pin 1 is its right-hand hole
-    labels = [("G", left, 20.0, pcbnew.B_SilkS), ("TX", left + 2.54, 20.0, pcbnew.B_SilkS),
-              ("RX", left + 5.08, 20.0, pcbnew.B_SilkS), ("V", left + 7.62, 20.0, pcbnew.B_SilkS),
-              ("EXT", switch[0] - 3.9, 20.3, pcbnew.F_SilkS), ("3V3", switch[0] + 2.8, 17.9, pcbnew.F_SilkS)]
-    for text, x, y, layer in labels:
+    left = header[0] - 5.08          # the header's pin 1 is its right-hand hole
+    big = 1.2
+    labels = [("G", left, 20.0, pcbnew.B_SilkS, SILK_TEXT), ("TX", left + 2.54, 20.0, pcbnew.B_SilkS, SILK_TEXT),
+              ("RX", left + 5.08, 20.0, pcbnew.B_SilkS, SILK_TEXT),
+              ("1V8", switch[0] - 2.7, 18.95, pcbnew.F_SilkS, SILK_TEXT), ("3V3", switch[0] + 3.0, 18.8, pcbnew.F_SilkS, SILK_TEXT),
+              ("1V8", switch[0] - 2.6, 16.5, pcbnew.B_SilkS, big), ("3V3", switch[0] + 2.6, 16.5, pcbnew.B_SilkS, big)]
+    for text, x, y, layer, size in labels:
         label = pcbnew.PCB_TEXT(board)
         label.SetText(text)
         label.SetPosition(at(x, y))
         label.SetLayer(layer)
         label.SetMirrored(layer == pcbnew.B_SilkS)
-        label.SetTextSize(pcbnew.VECTOR2I(mm(SILK_TEXT), mm(SILK_TEXT)))
-        label.SetTextThickness(mm(SILK_WIDTH))
+        label.SetTextSize(pcbnew.VECTOR2I(mm(size), mm(size)))
+        label.SetTextThickness(mm(0.2 if size > SILK_TEXT else SILK_WIDTH))
         board.Add(label)
+
+    # The two upper mounting holes are in the bare strip under the antenna, which the
+    # module's keep-out covers whole. The keep-out is cut back around them: they carry no
+    # copper, and a plastic screw there leaves the antenna as it is (a metal one detunes it
+    # a little, 7 mm from the module's side).
+    keepout_cut = 2.6
+    for zone in module_keepouts(board):
+        outline = zone.Outline()
+        for ref in ("H1", "H2"):
+            x, y, _, _ = placed(ref)
+            hole = pcbnew.SHAPE_POLY_SET()
+            hole.NewOutline()
+            for i in range(32):
+                a = 2 * math.pi * i / 32
+                hole.Append(at(x + keepout_cut * math.cos(a), y + keepout_cut * math.sin(a)))
+            outline.BooleanSubtract(hole)
 
     # Ground vias in the module's nine centre pads, as its datasheet's land pattern has
     # them: heat and the RF return go to the inner ground.
