@@ -196,9 +196,10 @@ def main():
     switch = placed("SW2")
     left = header[0] - 5.08          # the header's pin 1 is its right-hand hole
     big = 1.2
-    labels = [("G", left, 20.0, pcbnew.B_SilkS, SILK_TEXT), ("TX", left + 2.54, 20.0, pcbnew.B_SilkS, SILK_TEXT),
-              ("RX", left + 5.08, 20.0, pcbnew.B_SilkS, SILK_TEXT),
-              ("1V8", switch[0] - 2.7, 18.95, pcbnew.F_SilkS, SILK_TEXT), ("3V3", switch[0] + 3.0, 18.8, pcbnew.F_SilkS, SILK_TEXT),
+    below = header[1] + 2.3
+    labels = [("G", left, below, pcbnew.B_SilkS, SILK_TEXT), ("TX", left + 2.54, below, pcbnew.B_SilkS, SILK_TEXT),
+              ("RX", left + 5.08, below, pcbnew.B_SilkS, SILK_TEXT),
+              ("1V8", switch[0] - 3.7, 19.6, pcbnew.F_SilkS, big), ("3V3", switch[0] + 3.7, 19.6, pcbnew.F_SilkS, big),
               ("1V8", switch[0] - 2.6, 16.5, pcbnew.B_SilkS, big), ("3V3", switch[0] + 2.6, 16.5, pcbnew.B_SilkS, big)]
     for text, x, y, layer, size in labels:
         label = pcbnew.PCB_TEXT(board)

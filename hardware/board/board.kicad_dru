@@ -14,3 +14,9 @@
 (rule "ESD part beside the USB-C connector"
   (condition "(A.Reference == 'J1' && B.Reference == 'U11') || (A.Reference == 'J2' && B.Reference == 'U12')")
   (constraint courtyard_clearance (min -0.3mm)))
+# Behind the UART header's holes its courtyard covers only the bend of the pins (the body
+# is on the other side of the holes, toward the edge). The parts of port B above it reach
+# 0.6 mm into that strip; their pads stay 0.65 mm from the header's.
+(rule "parts behind the UART header's pins"
+  (condition "A.Reference == 'J3' && (B.Reference == 'U3' || B.Reference == 'U12')")
+  (constraint courtyard_clearance (min -0.7mm)))

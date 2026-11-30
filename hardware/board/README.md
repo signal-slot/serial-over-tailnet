@@ -22,15 +22,15 @@ comes from and adds mounting holes; it has not been made yet.*
   output sets the switch's default, so the board routes the right way even before the
   firmware runs. 5 V to the target goes through an AP22653 current limiter (490 mA) per
   port, which the firmware turns on while that port's detector sees a sink attached.
-- A 2.54 mm right-angle pin header (on the top, pins out of the long edge) for a
-  target's UART: G, TX, RX. TX and RX go through two SN74LVC1T45 level translators
-  whose target side is supplied by VREF, which the slide switch next to the header sets
+- A 2.54 mm right-angle pin header (on the top, in the corner beside port B, pins out of
+  the long edge) for a target's UART: G, TX, RX. TX and RX go through two SN74LVC1T45 level translators
+  whose target side is supplied by VREF, which the slide switch in the middle of the same edge sets
   to 3.3 V or 1.8 V (an AP2112K-1.8). `1V8` and `3V3` are printed on both sides of the
   board at the switch's two ends; the knob selects the voltage on its side. Consoles of
   single-board computers are one or the other. 330 Ω in series keeps a TX-to-TX miswire
   harmless. The module measures VREF on IO1, so `status` shows the switch's position too.
 - Three M2 mounting holes, not plated: the two upper corners and the lower left one (the
-  VREF switch fills the fourth corner). The upper two are in the bare strip under the
+  UART header fills the fourth corner). The upper two are in the bare strip under the
   antenna; the module's keep-out is cut back around them only. They take plastic
   screws (a metal one detunes the antenna a little).
 - USB ESD protection (USBLC6-2SC6) on both ports, a BOOT button, a red LED, test pads for
