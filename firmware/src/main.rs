@@ -345,7 +345,7 @@ fn main() -> Result<()> {
     if setup_mode {
         info!("setup: open the USB serial port (or press Enter on UART0) to configure");
     }
-    supervise(platform)
+    supervise(platform, (!setup_mode).then_some(boot_button))
 }
 
 /// Periodic status log, subscribed to the Task Watchdog. Building the status
@@ -353,13 +353,32 @@ fn main() -> Result<()> {
 /// thread stops this loop and the watchdog (60 s, panic and reboot) fires.
 /// Runs in the main task, which has nothing else to do by then: a thread of
 /// its own would cost a stack.
-fn supervise(platform: Arc<platform::EspPlatform>) -> ! {
+///
+/// In normal mode it also watches the BOOT button: held for a second, the
+/// device restarts, and since the button is still down when the firmware looks
+/// at it, into setup mode. A board whose only USB port is the chip's own
+/// cannot get there by holding BOOT while it is plugged in: the chip reads the
+/// button first and waits for a download. A restart by software does not read
+/// it again.
+fn supervise(platform: Arc<platform::EspPlatform>, boot_button: Option<button::Button>) -> ! {
     unsafe {
         esp_idf_svc::sys::esp_task_wdt_add(core::ptr::null_mut());
     }
     let mut tick = 0u32;
     loop {
-        std::thread::sleep(Duration::from_secs(5));
+        let mut held = 0;
+        for _ in 0..50 {
+            std::thread::sleep(Duration::from_millis(100));
+            held = match &boot_button {
+                Some(b) if b.is_pressed() => held + 1,
+                _ => 0,
+            };
+            if held >= 10 {
+                info!("BOOT held: restarting into setup mode");
+                std::thread::sleep(Duration::from_millis(100));
+                unsafe { esp_idf_svc::sys::esp_restart() }
+            }
+        }
         let s = platform.status();
         unsafe {
             esp_idf_svc::sys::esp_task_wdt_reset();

@@ -240,6 +240,7 @@ The main commands are listed below; `help` prints the full list.
 On the XIAO the shell is always on the USB port, so any command, `setup` included, can be run at any time; the log goes to UART0 on pins D6 (TX) and D7 (RX) at 115200 bps.
 On the YD-ESP32-S3 the same shell is always available on the COM port (115200 bps, shared with the log): press Enter to get a prompt.
 Holding BOOT while the firmware starts enters setup mode again.
+So does holding it for a second while the adapter is running: it restarts into setup mode.
 
 ### Connecting
 
