@@ -16,14 +16,9 @@
 //! and D9 on the first port.
 #![allow(unexpected_cfgs)]
 
+mod app;
 mod board;
 mod bridge;
-mod button;
-mod console;
-mod flash_mode;
-mod nvs_store;
-mod platform;
-mod tls;
 #[cfg(any(feature = "board-adapter", board_xiao))]
 mod uart_link;
 // Not for a board without a USB host (the ESP32-C3 has no host controller).
@@ -31,11 +26,9 @@ mod uart_link;
 mod usb_host;
 #[cfg(not(board_xiao))]
 mod usbip;
-mod wifi;
 
 #[cfg(not(board_xiao))]
-use adapter_core::shell::USBIP;
-use adapter_core::shell::{Platform, Shell, DEFAULT_TCP_PORT};
+use adapter_core::settings::USBIP;
 use anyhow::{Context, Result};
 use esp_idf_svc::eventloop::EspSystemEventLoop;
 #[cfg(not(feature = "board-xiao-c3"))]
@@ -43,16 +36,15 @@ use esp_idf_svc::hal::gpio::AnyIOPin;
 use esp_idf_svc::hal::peripherals::Peripherals;
 #[cfg(not(feature = "board-xiao-c3"))]
 use esp_idf_svc::hal::uart::UartDriver;
-use esp_idf_svc::log::EspLogger;
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use log::{info, warn};
 use std::sync::Arc;
 #[cfg(not(board_xiao))]
 use std::sync::OnceLock;
-use std::time::Duration;
+use tailnet_esp::nvs_store::{self, NvsStore};
+use tailnet_esp::{boot, button, console, wifi, EspPlatform};
 
 pub const FIRMWARE_VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const DEFAULT_BAUD: u32 = 115_200;
 /// The adapter board's UART header is bridged on the first port plus this,
 /// above the interfaces a USB device can have (an FT4232H has 0 to 3; a
 /// composite device with CDC functions has 0, 2, 4, ...).
@@ -63,21 +55,13 @@ pub const UART_HEADER_INTERFACE: u16 = 8;
 pub const UART_HEADER_INTERFACE: u16 = 0;
 
 fn main() -> Result<()> {
-    esp_idf_svc::sys::link_patches();
-    EspLogger::initialize_default();
-    info!("serial-over-tailnet firmware {FIRMWARE_VERSION} starting");
-    let reset = platform::last_reset();
-    if reset.is_fault() {
-        warn!("last reset: {}", reset.describe());
-    } else {
-        info!("last reset: {}", reset.describe());
-    }
+    boot::init("serial-over-tailnet", FIRMWARE_VERSION);
 
     let peripherals = Peripherals::take()?;
     let sysloop = EspSystemEventLoop::take()?;
-    flash_mode::match_bootloader();
+    tailnet_esp::flash_mode::match_bootloader();
     let nvs_part = EspDefaultNvsPartition::take()?;
-    let store = Arc::new(nvs_store::NvsStore::open(nvs_part.clone(), "tsusb")?);
+    let store = Arc::new(NvsStore::open(nvs_part.clone(), "tsusb")?);
 
     // UART0 (GPIO43/44) for the shell; log output shares the pins. Not on
     // the XIAO ESP32C3, whose RAM has no room for a second shell; its log
@@ -98,23 +82,10 @@ fn main() -> Result<()> {
     #[cfg(feature = "board-xiao-c3")]
     let boot_pin = peripherals.pins.gpio9;
     let mut boot_button = button::Button::new(boot_pin)?;
-    let setup_requested = boot_button.held_at_boot();
 
     let config = nvs_store::load_config(store.as_ref());
-    let registered = nvs_store::is_registered(store.as_ref());
-    let setup_mode = setup_requested || !nvs_store::has_wifi(&config) || !registered;
-    info!(
-        "boot mode: {}",
-        if setup_requested {
-            "setup (button)"
-        } else if !nvs_store::has_wifi(&config) {
-            "setup (no Wi-Fi configured)"
-        } else if !registered {
-            "setup (Tailscale login not completed)"
-        } else {
-            "normal"
-        }
-    );
+    let settings = app::settings(&store);
+    let setup_mode = boot::setup_mode(&store, &config, boot_button.held_at_boot());
 
     // The board's own circuitry: which port is the PC's, where the USB goes.
     #[cfg(feature = "board-adapter")]
@@ -141,8 +112,13 @@ fn main() -> Result<()> {
     #[cfg(not(feature = "board-adapter"))]
     let board = board::Board::init(setup_mode).context("board")?;
 
-    let wifi =
-        wifi::WifiManager::new(peripherals.modem, sysloop.clone(), nvs_part).context("wifi")?;
+    let wifi = wifi::WifiManager::new(
+        peripherals.modem,
+        sysloop.clone(),
+        nvs_part,
+        board::WIFI_MAX_TX_QDBM,
+    )
+    .context("wifi")?;
     let _sntp = esp_idf_svc::sntp::EspSntp::new_default().ok();
 
     // Native USB port: host (normal) or CDC device (setup); never both.
@@ -166,37 +142,17 @@ fn main() -> Result<()> {
         None
     };
 
-    let platform = Arc::new(platform::EspPlatform {
-        store: store.clone(),
-        wifi: wifi.clone(),
-        node: std::sync::Mutex::new(None),
-        #[cfg(not(board_xiao))]
-        usb: OnceLock::new(),
+    let platform = Arc::new(EspPlatform::new(
+        store.clone(),
+        wifi,
         setup_mode,
-        board,
-    });
-
-    if let Some(cfg) = config.as_ref().filter(|c| !c.networks.is_empty()) {
-        // Bring Wi-Fi up in the background; the shell can still reconfigure it.
-        wifi.set_networks(cfg.networks.clone());
-        let w = wifi.clone();
-        platform::spawn_thread(
-            "wifi-connect",
-            6 * 1024,
-            false,
-            Box::new(move || {
-                if let Err(e) = w.connect_best(Duration::from_secs(30)) {
-                    warn!("wifi: {e}");
-                }
-            }),
-        )?;
-        if !setup_mode {
-            platform
-                .start_node()
-                .map_err(|e| anyhow::anyhow!(e))
-                .context("node")?;
-        }
-    }
+        app::Adapter {
+            #[cfg(not(board_xiao))]
+            usb: OnceLock::new(),
+            board,
+        },
+    ));
+    boot::start_network(&platform, &config)?;
 
     // The UART to the target (the adapter board's header, the XIAO's D10 and
     // D9). Set up in both modes, so that its TX line idles high instead of
@@ -217,36 +173,27 @@ fn main() -> Result<()> {
     let (uart_tx, uart_rx) = (peripherals.pins.gpio10, peripherals.pins.gpio8);
     #[cfg(any(feature = "board-adapter", board_xiao))]
     let mut uart_header = Some(
-        uart_link::UartSerial::new(
-            peripherals.uart1,
-            uart_tx,
-            uart_rx,
-            config
-                .as_ref()
-                .and_then(|c| c.baud_rate)
-                .unwrap_or(DEFAULT_BAUD),
-        )
-        .context("uart header")?,
+        uart_link::UartSerial::new(peripherals.uart1, uart_tx, uart_rx, settings.baud())
+            .context("uart header")?,
     );
 
     // USB host: every serial interface of the target gets a bridge on
     // `port + interface` the first time the device shows it.
     if !setup_mode {
-        let cfg = config.as_ref().expect("normal mode has a configuration");
-        let base_port = cfg.tcp_port.unwrap_or(DEFAULT_TCP_PORT);
+        let base_port = settings.port();
         // `usbdrv usbip`: the whole device is exported over USB/IP instead.
         #[cfg(not(board_xiao))]
-        if cfg.usb_driver.as_deref() == Some(USBIP) {
+        if settings.usb_driver.as_deref() == Some(USBIP) {
             let node = platform.node().expect("node started in normal mode");
             let h = usbip::start(node).context("usbip")?;
-            if platform.usb.set(platform::UsbRole::UsbIp(h)).is_err() {
+            if platform.app.usb.set(app::UsbRole::UsbIp(h)).is_err() {
                 warn!("usb: host started twice");
             }
         }
         #[cfg(not(board_xiao))]
-        if cfg.usb_driver.as_deref() != Some(USBIP) {
-            let baud = cfg.baud_rate.unwrap_or(DEFAULT_BAUD);
-            let forced = cfg
+        if settings.usb_driver.as_deref() != Some(USBIP) {
+            let baud = settings.baud();
+            let forced = settings
                 .usb_driver
                 .as_deref()
                 .and_then(usb_host::Driver::parse)
@@ -258,7 +205,7 @@ fn main() -> Result<()> {
                 base_port,
                 Box::new(move |interface, port, serial| {
                     let node = node.clone();
-                    let spawned = platform::spawn_thread(
+                    let spawned = tailnet_esp::spawn_thread(
                         &format!("bridge{port}"),
                         8 * 1024,
                         true,
@@ -276,7 +223,7 @@ fn main() -> Result<()> {
                 }),
             )
             .context("usb host")?;
-            if platform.usb.set(platform::UsbRole::Serial(host)).is_err() {
+            if platform.app.usb.set(app::UsbRole::Serial(host)).is_err() {
                 warn!("usb: host started twice");
             }
         }
@@ -289,9 +236,9 @@ fn main() -> Result<()> {
                 .take()
                 .expect("the UART header is set up in both modes");
             let node = platform.node().expect("node started in normal mode");
-            platform::spawn_thread(
+            tailnet_esp::spawn_thread(
                 "bridge-uart",
-                platform::small_ram(8 * 1024, 4 * 1024),
+                tailnet_esp::small_ram(8 * 1024, 4 * 1024),
                 true,
                 Box::new(move || {
                     if let Err(e) = bridge::run(node, serial, port) {
@@ -307,98 +254,18 @@ fn main() -> Result<()> {
     // Shell on the USB CDC console: in setup mode the wizard runs when a
     // terminal opens; otherwise (a board without a USB host) it is quiet
     // until a key is pressed.
-    if let Some(mut cdc) = cdc {
-        let p = platform.clone();
-        platform::spawn_thread(
-            "shell-usb",
-            platform::small_ram(12 * 1024, 8 * 1024),
-            false,
-            Box::new(move || {
-                while !cdc.terminal_open() {
-                    std::thread::sleep(Duration::from_millis(100));
-                }
-                std::thread::sleep(Duration::from_millis(300));
-                let mut sh = Shell::new(&mut cdc, p.as_ref());
-                sh.run(setup_mode, !setup_mode);
-            }),
-        )?;
+    if let Some(cdc) = cdc {
+        boot::spawn_usb_shell(&platform, cdc)?;
     }
 
     // Shell on UART0. Quiet: prompt appears after Enter. Not on the XIAO
     // ESP32C3, whose RAM has no room for a second shell (its USB port has
     // one in both modes).
     #[cfg(not(feature = "board-xiao-c3"))]
-    {
-        let p = platform.clone();
-        platform::spawn_thread(
-            "shell-uart",
-            12 * 1024,
-            false,
-            Box::new(move || {
-                let mut con = console::UartConsole::new(uart);
-                let mut sh = Shell::new(&mut con, p.as_ref());
-                sh.run(false, true);
-            }),
-        )?;
-    }
+    boot::spawn_quiet_shell(&platform, "shell-uart", console::UartConsole::new(uart))?;
 
     if setup_mode {
         info!("setup: open the USB serial port (or press Enter on UART0) to configure");
     }
-    supervise(platform, (!setup_mode).then_some(boot_button))
-}
-
-/// Periodic status log, subscribed to the Task Watchdog. Building the status
-/// takes the node, magicsock and DERP locks, so a deadlock or a stuck network
-/// thread stops this loop and the watchdog (60 s, panic and reboot) fires.
-/// Runs in the main task, which has nothing else to do by then: a thread of
-/// its own would cost a stack.
-///
-/// In normal mode it also watches the BOOT button: held for a second, the
-/// device restarts, and since the button is still down when the firmware looks
-/// at it, into setup mode. A board whose only USB port is the chip's own
-/// cannot get there by holding BOOT while it is plugged in: the chip reads the
-/// button first and waits for a download. A restart by software does not read
-/// it again.
-fn supervise(platform: Arc<platform::EspPlatform>, boot_button: Option<button::Button>) -> ! {
-    unsafe {
-        esp_idf_svc::sys::esp_task_wdt_add(core::ptr::null_mut());
-    }
-    let mut tick = 0u32;
-    loop {
-        let mut held = 0;
-        for _ in 0..50 {
-            std::thread::sleep(Duration::from_millis(100));
-            held = match &boot_button {
-                Some(b) if b.is_pressed() => held + 1,
-                _ => 0,
-            };
-            if held >= 10 {
-                info!("BOOT held: restarting into setup mode");
-                std::thread::sleep(Duration::from_millis(100));
-                unsafe { esp_idf_svc::sys::esp_restart() }
-            }
-        }
-        let s = platform.status();
-        unsafe {
-            esp_idf_svc::sys::esp_task_wdt_reset();
-        }
-        tick += 1;
-        if tick % 6 == 0 {
-            info!(
-                "status: wifi={} node={:?} derp={} peers={} usb={} heap={}{}",
-                s.wifi,
-                s.node,
-                s.derp,
-                s.peers,
-                s.usb,
-                s.heap,
-                if s.board.is_empty() {
-                    String::new()
-                } else {
-                    format!(" board={}", s.board)
-                }
-            );
-        }
-    }
+    boot::supervise(platform, (!setup_mode).then_some(boot_button))
 }

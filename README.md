@@ -75,25 +75,12 @@ tools/mkimage.sh n8r2 release
 
 | Path | Role |
 | --- | --- |
-| `crates/tsnode` | Tailscale node: control plane (ts2021 Noise and a minimal HTTP/2), WireGuard, DERP, disco, STUN, TCP termination with smoltcp. Runs on a host and on ESP-IDF. |
-| `crates/adapter-core` | Interactive setup shell. I/O and device operations are traits, so the wizard is unit-tested on the host. |
-| `tools/hostnode` | Runs tsnode on Linux for verification: joins a real tailnet and serves an echo server. |
+| [tailnet-rs](https://github.com/signal-slot/tailnet-rs) (another repository) | What joins the tailnet, shared with other devices: the Tailscale node (`tsnode`), the setup shell (`tailnet-shell`) and the ESP32 platform under them (`tailnet-esp`: Wi-Fi, NVS, TLS, the boot flow). The firmware depends on it by git, pinned to a commit. |
+| `crates/adapter-core` | The adapter's own logic without hardware, unit-tested on the host: its settings and their shell commands (`port`, `baud`, `usbdrv`), the line settings of USB serial chips, USB descriptors, USB/IP and the Telnet/RFC 2217 state machine of the bridge. |
 | `firmware` | ESP32-S3 and ESP32-C3 firmware (esp-idf-svc): setup console, UART bridge (XIAO ESP32S3 and ESP32C3), USB host (YD-ESP32-S3: CDC-ACM, FTDI, CP210x, CH34x), Wi-Fi, Tailscale node, TCP bridge. |
 | `hardware/case` | 3D-printed case for the YD-ESP32-S3: OpenSCAD source and ready-to-print STLs, with and without pin headers ([README](hardware/case/README.md)). |
 | `hardware/xiao-carrier` | Carrier board for the XIAO ESP32S3 with level translation and a 4-pin header; designed, not made ([README](hardware/xiao-carrier/README.md)). |
 | `hardware/board` | Our own adapter board around the ESP32-S3-MINI-1; ordered, not yet verified ([README](hardware/board/README.md)). |
-
-tsnode is split into these modules.
-
-| Module | Contents |
-| --- | --- |
-| `controlbase`, `h2`, `control` | `/key` fetch, Noise IK handshake over `POST /ts2021`, `/machine/register` and `/machine/map` over HTTP/2. `/key` is always TLS; the Noise transport tries plain :80 first and falls back to TLS. |
-| `wireguard` | Noise IKpsk2 handshake (initiator and responder), transport, replay window, rekey and keepalive timers. |
-| `derp` | DERP relay client (TLS, fast-start, ping/pong, NotePreferred). |
-| `disco`, `stun` | ping, pong and call-me-maybe for direct paths; public endpoint discovery with STUN. |
-| `magicsock` | Path selection between UDP and DERP, handshake handling, peer table. |
-| `netstack` | TCP termination on the tailnet addresses with smoltcp. |
-| `node` | Ties the above together in threads. Keys persist in NVS or a file. |
 
 ## Usage
 
@@ -343,10 +330,8 @@ Prerequisites are the `esp` toolchain installed with `espup`, `ldproxy` and `esp
 ESP-IDF v5.5.5 and the `espressif/usb_host_cdc_acm` component are fetched into `firmware/.embuild/` on the first build (several GB, several minutes).
 
 ```bash
-# host-side unit tests and verification tool
+# host-side unit tests (the node's own are in tailnet-rs, with a tool that runs it on Linux)
 cargo test
-cargo run -p hostnode -- probe-control                      # control-plane check (an AuthURL from a keyless registration is enough)
-cargo run -p hostnode -- run --hostname tsnode-test        # join a real tailnet and serve an echo server (prints the approval URL)
 
 # firmware (the n16r8 image; see "Boards and images" for the others)
 cd firmware
@@ -368,7 +353,6 @@ $PY -m esptool --chip esp32s3 --port /dev/ttyACM0 --baud 921600 write_flash \
 
 `/dev/ttyACM0` is the board's port on Linux; use the one your machine gives it.
 Flash with esptool as above: `espflash` does not accept this firmware's image.
-`hostnode run` stores its keys in plain text in `hostnode-state.json`.
 
 ## Design decisions
 

@@ -270,7 +270,7 @@ mod adapter {
         fn spawn_monitor(&self, target: Port) -> Result<()> {
             let lines = self.lines.clone();
             let state = self.state.clone();
-            crate::platform::spawn_thread(
+            tailnet_esp::spawn_thread(
                 "board",
                 4 * 1024,
                 false,

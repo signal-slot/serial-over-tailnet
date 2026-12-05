@@ -1248,6 +1248,7 @@ dependencies = [
  "serde",
  "serde_json",
  "static_cell",
+ "tailnet-shell",
  "tsnode",
  "webpki-roots",
 ]
@@ -2544,6 +2545,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "tailnet-shell"
+version = "0.1.0"
+source = "git+https://github.com/signal-slot/tailnet-rs?rev=896fd6cde7cf7e909c5928b0188814816d57478c#896fd6cde7cf7e909c5928b0188814816d57478c"
+
+[[package]]
 name = "term"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2654,6 +2660,7 @@ dependencies = [
 [[package]]
 name = "tsnode"
 version = "0.1.0"
+source = "git+https://github.com/signal-slot/tailnet-rs?rev=896fd6cde7cf7e909c5928b0188814816d57478c#896fd6cde7cf7e909c5928b0188814816d57478c"
 dependencies = [
  "base64",
  "blake2",

@@ -329,19 +329,19 @@ pub fn start(node: Node) -> Result<UsbIpHandle> {
         ClientHandle(h)
     };
     let _ = server.client.set(client);
-    crate::platform::spawn_thread(
+    tailnet_esp::spawn_thread(
         "usbip-client",
         6 * 1024,
         false,
         Box::new(move || server.client_loop()),
     )?;
-    crate::platform::spawn_thread(
+    tailnet_esp::spawn_thread(
         "usbip-tx",
         6 * 1024,
         true,
         Box::new(move || server.write_loop()),
     )?;
-    crate::platform::spawn_thread(
+    tailnet_esp::spawn_thread(
         "usbip",
         8 * 1024,
         true,

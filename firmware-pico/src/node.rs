@@ -15,7 +15,6 @@
 //! sees only [`snapshot`], refreshed every second.
 
 use crate::{clock, config, control, shell};
-use adapter_core::shell::NodeState as ShellNodeState;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec;
@@ -33,6 +32,7 @@ use embassy_time::{Duration, Instant as EInstant, Timer};
 use log::{info, warn};
 use portable_atomic::{AtomicBool, Ordering};
 use static_cell::StaticCell;
+use tailnet_shell::NodeState as ShellNodeState;
 use tsnode::derp::{DerpSession, Event as DerpEvent};
 use tsnode::keys::KeyPair;
 use tsnode::magicsock::{Event, MagicCore, Transmit};

@@ -1456,6 +1456,8 @@ dependencies = [
  "esp-idf-svc",
  "esp-idf-sys",
  "log",
+ "tailnet-esp",
+ "tailnet-shell",
  "tsnode",
 ]
 
@@ -1579,6 +1581,25 @@ dependencies = [
  "quote",
  "unicode-ident",
 ]
+
+[[package]]
+name = "tailnet-esp"
+version = "0.1.0"
+source = "git+https://github.com/signal-slot/tailnet-rs?rev=896fd6cde7cf7e909c5928b0188814816d57478c#896fd6cde7cf7e909c5928b0188814816d57478c"
+dependencies = [
+ "anyhow",
+ "embuild",
+ "esp-idf-svc",
+ "esp-idf-sys",
+ "log",
+ "tailnet-shell",
+ "tsnode",
+]
+
+[[package]]
+name = "tailnet-shell"
+version = "0.1.0"
+source = "git+https://github.com/signal-slot/tailnet-rs?rev=896fd6cde7cf7e909c5928b0188814816d57478c#896fd6cde7cf7e909c5928b0188814816d57478c"
 
 [[package]]
 name = "tempfile"
@@ -1707,6 +1728,7 @@ checksum = "5d99f8c9a7727884afe522e9bd5edbfc91a3312b36a77b5fb8926e4c31a41801"
 [[package]]
 name = "tsnode"
 version = "0.1.0"
+source = "git+https://github.com/signal-slot/tailnet-rs?rev=896fd6cde7cf7e909c5928b0188814816d57478c#896fd6cde7cf7e909c5928b0188814816d57478c"
 dependencies = [
  "base64",
  "blake2",
