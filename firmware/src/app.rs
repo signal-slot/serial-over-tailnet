@@ -1,4 +1,4 @@
-//! The adapter's part of the setup shell (`tailnet_esp::App`): its settings
+//! The adapter's part of the setup shell (`tailnet::esp::App`): its settings
 //! (`port`, `baud`, `usbdrv`) and its lines of `status`.
 
 #[cfg(not(board_xiao))]
@@ -8,9 +8,9 @@ use crate::usbip::UsbIpHandle;
 use adapter_core::settings::{Settings, LEGACY_KEYS};
 #[cfg(not(board_xiao))]
 use std::sync::OnceLock;
-use tailnet_esp::nvs_store::{set_or_remove, NvsStore};
-use tailnet_esp::{App, EspPlatform};
-use tsnode::node::Store;
+use tailnet::esp::nvs_store::{set_or_remove, NvsStore};
+use tailnet::esp::{App, EspPlatform};
+use tailnet::node::Store;
 
 /// What the USB host port does: bridge the device's serial interfaces, or
 /// export the whole device over USB/IP (`usbdrv usbip`).

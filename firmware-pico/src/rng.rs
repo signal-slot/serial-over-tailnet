@@ -1,4 +1,4 @@
-//! Randomness for tsnode (keys, nonces, transaction IDs).
+//! Randomness for tailnet's node (keys, nonces, transaction IDs).
 //!
 //! At boot 32 bytes come from the RP2350's true random number generator.
 //! `getrandom` then draws from a ChaCha20 keystream under that key, and
@@ -84,7 +84,7 @@ pub async fn init(_trng: Peri<'static, TRNG>) {
         }
     }
     regs.rnd_source_enable().write(|w| w.set_rnd_src_en(false));
-    let key = tsnode::crypto::blake2s(&[b"serial-over-tailnet rng", &blocks[0], &blocks[1]]);
+    let key = tailnet::crypto::blake2s(&[b"serial-over-tailnet rng", &blocks[0], &blocks[1]]);
     critical_section::with(|cs| *KEY.borrow_ref_mut(cs) = Some(key));
     log::info!(
         "rng: seeded from the TRNG in {} ms (crngt {crngt}, vn {vn}, autocorr {autocorr}, timeouts {timeouts})",
@@ -131,7 +131,7 @@ fn fill(buf: &mut [u8]) -> Result<(), getrandom::Error> {
         let k = key.as_mut().ok_or(getrandom::Error::UNSUPPORTED)?;
         // ChaCha20-Poly1305 of zeros is the ChaCha20 keystream (plus a tag).
         let zeros = alloc::vec![0u8; 32 + buf.len()];
-        let ks = tsnode::crypto::aead_encrypt(k, 0, &zeros, &[]);
+        let ks = tailnet::crypto::aead_encrypt(k, 0, &zeros, &[]);
         k.copy_from_slice(&ks[..32]);
         buf.copy_from_slice(&ks[32..32 + buf.len()]);
         Ok(())

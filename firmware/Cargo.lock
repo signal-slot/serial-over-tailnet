@@ -1456,9 +1456,7 @@ dependencies = [
  "esp-idf-svc",
  "esp-idf-sys",
  "log",
- "tailnet-esp",
- "tailnet-shell",
- "tsnode",
+ "tailnet",
 ]
 
 [[package]]
@@ -1583,23 +1581,27 @@ dependencies = [
 ]
 
 [[package]]
-name = "tailnet-esp"
+name = "tailnet"
 version = "0.1.0"
-source = "git+https://github.com/signal-slot/tailnet-rs?rev=896fd6cde7cf7e909c5928b0188814816d57478c#896fd6cde7cf7e909c5928b0188814816d57478c"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72d6f4d8a143be3dca98138ec3163741484142a68b8686426144cfa9bc3f41cd"
 dependencies = [
  "anyhow",
+ "base64",
+ "blake2",
+ "chacha20poly1305",
+ "crypto_box",
  "embuild",
  "esp-idf-svc",
  "esp-idf-sys",
+ "getrandom 0.2.17",
+ "hex",
  "log",
- "tailnet-shell",
- "tsnode",
+ "serde",
+ "serde_json",
+ "smoltcp",
+ "x25519-dalek",
 ]
-
-[[package]]
-name = "tailnet-shell"
-version = "0.1.0"
-source = "git+https://github.com/signal-slot/tailnet-rs?rev=896fd6cde7cf7e909c5928b0188814816d57478c#896fd6cde7cf7e909c5928b0188814816d57478c"
 
 [[package]]
 name = "tempfile"
@@ -1724,24 +1726,6 @@ name = "toml_write"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d99f8c9a7727884afe522e9bd5edbfc91a3312b36a77b5fb8926e4c31a41801"
-
-[[package]]
-name = "tsnode"
-version = "0.1.0"
-source = "git+https://github.com/signal-slot/tailnet-rs?rev=896fd6cde7cf7e909c5928b0188814816d57478c#896fd6cde7cf7e909c5928b0188814816d57478c"
-dependencies = [
- "base64",
- "blake2",
- "chacha20poly1305",
- "crypto_box",
- "getrandom 0.2.17",
- "hex",
- "log",
- "serde",
- "serde_json",
- "smoltcp",
- "x25519-dalek",
-]
 
 [[package]]
 name = "typenum"

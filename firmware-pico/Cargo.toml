@@ -7,16 +7,15 @@ publish = false
 description = "serial-over-tailnet on the Raspberry Pi Pico 2 W (embassy, cyw43)"
 
 [dependencies]
-# The Tailscale node and the setup shell: tailnet-rs, pinned to a commit.
-tsnode = { git = "https://github.com/signal-slot/tailnet-rs", rev = "896fd6cde7cf7e909c5928b0188814816d57478c", default-features = false, features = ["small-ram"] }
-tailnet-shell = { git = "https://github.com/signal-slot/tailnet-rs", rev = "896fd6cde7cf7e909c5928b0188814816d57478c" }
+# The Tailscale node and the setup shell (tailnet-rs), without std.
+tailnet = { version = "0.1", default-features = false, features = ["small-ram"] }
 adapter-core = { path = "../crates/adapter-core" }
 
 # The executor comes from embassy-rp (its `executor-thread` feature).
 embassy-executor = "0.10"
 embassy-rp = { version = "0.10", features = ["rp235xa", "rt", "time-driver", "critical-section-impl", "binary-info", "unstable-pac", "executor-thread"] }
 embassy-time = "0.5"
-# proto-ipv6: tsnode turns on IPv6 in the smoltcp the two share, and
+# proto-ipv6: tailnet turns on IPv6 in the smoltcp the two share, and
 # embassy-net does not build with it on unless it knows.
 embassy-net = { version = "0.9", features = ["tcp", "udp", "dns", "dhcpv4", "medium-ethernet", "proto-ipv4", "proto-ipv6", "log", "alloc"] }
 embassy-sync = "0.8"
@@ -33,7 +32,7 @@ embedded-alloc = "0.7"
 static_cell = "2"
 portable-atomic = { version = "1", features = ["critical-section"] }
 log = "0.4"
-# tsnode draws its keys and nonces from getrandom; src/rng.rs feeds it from
+# tailnet draws its keys and nonces from getrandom; src/rng.rs feeds it from
 # the RP2350's TRNG.
 getrandom = { version = "0.2", features = ["custom"] }
 # The TLS provider draws from getrandom 0.4 (its custom backend is selected

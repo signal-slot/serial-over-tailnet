@@ -1,7 +1,7 @@
 //! serial-over-tailnet on the Raspberry Pi Pico 2 W.
 //!
 //! Core 0 runs the async side (USB console, Wi-Fi, network); core 1 runs
-//! the setup shell, the same as on the ESP32 boards. The node is tsnode's
+//! the setup shell, the same as on the ESP32 boards. The node is tailnet's
 //! state machines driven by embassy tasks ([`node`]); the bridge carries
 //! UART0 to a TCP port on the tailnet ([`bridge`]).
 

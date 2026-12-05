@@ -1,4 +1,4 @@
-//! The Tailscale node on embassy: tsnode's state machines ([`NodeCore`],
+//! The Tailscale node on embassy: tailnet's state machines ([`NodeCore`],
 //! [`MagicCore`], [`NetCore`]) driven by tasks on core 0.
 //!
 //! - `control_task` talks to the control server: registration, then the
@@ -32,17 +32,17 @@ use embassy_time::{Duration, Instant as EInstant, Timer};
 use log::{info, warn};
 use portable_atomic::{AtomicBool, Ordering};
 use static_cell::StaticCell;
-use tailnet_shell::NodeState as ShellNodeState;
-use tsnode::derp::{DerpSession, Event as DerpEvent};
-use tsnode::keys::KeyPair;
-use tsnode::magicsock::{Event, MagicCore, Transmit};
-use tsnode::netstack::NetCore;
-use tsnode::node::{
+use tailnet::derp::{DerpSession, Event as DerpEvent};
+use tailnet::keys::KeyPair;
+use tailnet::magicsock::{Event, MagicCore, Transmit};
+use tailnet::netstack::NetCore;
+use tailnet::node::{
     Action, NodeCore, NodeSettings, NodeState, Registration, KEY_DISCO, KEY_HOME_DERP, KEY_MACHINE,
     KEY_NODE, KEY_REGISTERED,
 };
-use tsnode::time::{Instant, WallClock};
-use tsnode::types::{DerpNode, MapResponse, RegisterResponse};
+use tailnet::shell::NodeState as ShellNodeState;
+use tailnet::time::{Instant, WallClock};
+use tailnet::types::{DerpNode, MapResponse, RegisterResponse};
 
 const UDP_PORT: u16 = 41641;
 /// DERP connections at once: the home region and peers' homes.
@@ -56,7 +56,7 @@ const MAP_POLL: Duration = Duration::from_secs(1);
 /// 49 peers is 69 KB).
 const MAP_MESSAGE_MAX: usize = 256 * 1024;
 
-/// tsnode's clock: microseconds since boot.
+/// tailnet's clock: microseconds since boot.
 pub fn now() -> Instant {
     Instant::from_micros(EInstant::now().as_micros())
 }
@@ -147,8 +147,8 @@ pub fn start(spawner: Spawner, stack: Stack<'static>) -> Result<(), String> {
     let disco_key = load_or_create_key(KEY_DISCO);
     info!(
         "node: machine {} node {}",
-        tsnode::keys::short(machine_key.public()),
-        tsnode::keys::short(node_key.public())
+        tailnet::keys::short(machine_key.public()),
+        tailnet::keys::short(node_key.public())
     );
     let values = config::values();
     let t = now();
@@ -589,7 +589,7 @@ async fn derp_session(
                 if ping_sent.is_some() {
                     return Err("ping timeout".into());
                 }
-                session.ping(tsnode::crypto::random_array());
+                session.ping(tailnet::crypto::random_array());
                 ping_sent = Some(EInstant::now());
             }
         }
@@ -766,7 +766,7 @@ async fn map_once(
     n: &'static Node,
     addr: IpAddress,
     server_key: &[u8; 32],
-    req: &tsnode::types::MapRequest,
+    req: &tailnet::types::MapRequest,
 ) -> Result<(), String> {
     let json = serde_json::to_vec(req).map_err(|e| e.to_string())?;
     let mut rx = vec![0u8; 4096];

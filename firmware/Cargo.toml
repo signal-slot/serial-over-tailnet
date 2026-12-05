@@ -34,17 +34,15 @@ board-xiao-s3 = []
 # The Seeed Studio XIAO ESP32C3 (ESP32-C3, 4 MB flash, no PSRAM), like the
 # XIAO ESP32S3: no USB host, a 3.3 V UART is bridged. Build for the target
 # riscv32imc-esp-espidf with MCU=esp32c3 and variants/xiao-c3.defaults.
-board-xiao-c3 = ["tailnet-esp/small-ram"]
+board-xiao-c3 = ["tailnet/small-ram"]
 
 [dependencies]
 esp-idf-svc = { version = "0.53", features = ["std", "alloc", "binstart", "critical-section"] }
 esp-idf-sys = "0.38"
 esp-idf-hal = "0.47"
-# The Tailscale node, the setup shell and the ESP32 platform under them:
-# tailnet-rs, pinned to a commit.
-tsnode = { git = "https://github.com/signal-slot/tailnet-rs", rev = "896fd6cde7cf7e909c5928b0188814816d57478c" }
-tailnet-shell = { git = "https://github.com/signal-slot/tailnet-rs", rev = "896fd6cde7cf7e909c5928b0188814816d57478c" }
-tailnet-esp = { git = "https://github.com/signal-slot/tailnet-rs", rev = "896fd6cde7cf7e909c5928b0188814816d57478c" }
+# The Tailscale node, the setup shell and the ESP32 platform under them
+# (tailnet-rs).
+tailnet = { version = "0.1", features = ["esp"] }
 adapter-core = { path = "../crates/adapter-core" }
 log = "0.4"
 anyhow = "1"

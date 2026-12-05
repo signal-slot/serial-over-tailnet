@@ -11,7 +11,7 @@ use embassy_sync::signal::Signal;
 use embassy_time::{Duration, Timer};
 use embedded_io_async::{Read, Write};
 use log::info;
-use tsnode::netstack::ConnId;
+use tailnet::netstack::ConnId;
 
 pub const DEFAULT_PORT: u16 = 35930;
 /// UART bytes held for the network at most.

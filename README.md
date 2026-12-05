@@ -43,7 +43,7 @@ Not yet:
 
 Flash size and PSRAM mode are build-time settings, so CI builds one image per board and module (`firmware/variants/`).
 PSRAM is required on the ESP32-S3 boards: network thread stacks, TLS buffers and most of the heap live there.
-The ESP32-C3 has none; its image is built with smaller stacks and buffers (feature `small-ram` of tsnode), and about 40 KB of its RAM stays free on a tailnet of 50 peers.
+The ESP32-C3 has none; its image is built with smaller stacks and buffers (feature `small-ram` of `tailnet`), and about 40 KB of its RAM stays free on a tailnet of 50 peers.
 
 | Image | Board | Flash | PSRAM | Status |
 | --- | --- | --- | --- | --- |
@@ -75,7 +75,7 @@ tools/mkimage.sh n8r2 release
 
 | Path | Role |
 | --- | --- |
-| [tailnet-rs](https://github.com/signal-slot/tailnet-rs) (another repository) | What joins the tailnet, shared with other devices: the Tailscale node (`tsnode`), the setup shell (`tailnet-shell`) and the ESP32 platform under them (`tailnet-esp`: Wi-Fi, NVS, TLS, the boot flow). The firmware depends on it by git, pinned to a commit. |
+| [tailnet-rs](https://github.com/signal-slot/tailnet-rs) (another repository) | What joins the tailnet, shared with other devices, as one crate, `tailnet`: the Tailscale node, the setup shell and the ESP32 platform under them (feature `esp`: Wi-Fi, NVS, TLS, the boot flow). The firmwares take it from crates.io. |
 | `crates/adapter-core` | The adapter's own logic without hardware, unit-tested on the host: its settings and their shell commands (`port`, `baud`, `usbdrv`), the line settings of USB serial chips, USB descriptors, USB/IP and the Telnet/RFC 2217 state machine of the bridge. |
 | `firmware` | ESP32-S3 and ESP32-C3 firmware (esp-idf-svc): setup console, UART bridge (XIAO ESP32S3 and ESP32C3), USB host (YD-ESP32-S3: CDC-ACM, FTDI, CP210x, CH34x), Wi-Fi, Tailscale node, TCP bridge. |
 | `hardware/case` | 3D-printed case for the YD-ESP32-S3: OpenSCAD source and ready-to-print STLs, with and without pin headers ([README](hardware/case/README.md)). |

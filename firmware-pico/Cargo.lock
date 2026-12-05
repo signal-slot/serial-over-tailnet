@@ -1248,8 +1248,7 @@ dependencies = [
  "serde",
  "serde_json",
  "static_cell",
- "tailnet-shell",
- "tsnode",
+ "tailnet",
  "webpki-roots",
 ]
 
@@ -2545,9 +2544,23 @@ dependencies = [
 ]
 
 [[package]]
-name = "tailnet-shell"
+name = "tailnet"
 version = "0.1.0"
-source = "git+https://github.com/signal-slot/tailnet-rs?rev=896fd6cde7cf7e909c5928b0188814816d57478c#896fd6cde7cf7e909c5928b0188814816d57478c"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72d6f4d8a143be3dca98138ec3163741484142a68b8686426144cfa9bc3f41cd"
+dependencies = [
+ "base64",
+ "blake2",
+ "chacha20poly1305 0.10.1",
+ "crypto_box",
+ "getrandom 0.2.17",
+ "hex",
+ "log",
+ "serde",
+ "serde_json",
+ "smoltcp",
+ "x25519-dalek 2.0.1",
+]
 
 [[package]]
 name = "term"
@@ -2655,24 +2668,6 @@ dependencies = [
  "tracing",
  "tracing-core",
  "tracing-log",
-]
-
-[[package]]
-name = "tsnode"
-version = "0.1.0"
-source = "git+https://github.com/signal-slot/tailnet-rs?rev=896fd6cde7cf7e909c5928b0188814816d57478c#896fd6cde7cf7e909c5928b0188814816d57478c"
-dependencies = [
- "base64",
- "blake2",
- "chacha20poly1305 0.10.1",
- "crypto_box",
- "getrandom 0.2.17",
- "hex",
- "log",
- "serde",
- "serde_json",
- "smoltcp",
- "x25519-dalek 2.0.1",
 ]
 
 [[package]]

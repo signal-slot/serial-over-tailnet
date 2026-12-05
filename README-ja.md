@@ -45,7 +45,7 @@ flash の容量と PSRAM の方式はビルド時の固定設定なので、CI �
 ESP32-S3 のボードでは PSRAM は必須である。
 ネットワーク系スレッドのスタック、TLS のバッファ、ヒープの大半を PSRAM に置いている。
 ESP32-C3 には PSRAM がない。
-そのイメージはスタックとバッファを小さくしてビルドし（tsnode の feature `small-ram`）、ピア 50 台の Tailnet で RAM が 40 KB ほど空いている。
+そのイメージはスタックとバッファを小さくしてビルドし（`tailnet` の feature `small-ram`）、ピア 50 台の Tailnet で RAM が 40 KB ほど空いている。
 
 | イメージ | ボード | flash | PSRAM | 状況 |
 | --- | --- | --- | --- | --- |
@@ -78,7 +78,7 @@ tools/mkimage.sh n8r2 release
 
 | パス | 役割 |
 | --- | --- |
-| [tailnet-rs](https://github.com/signal-slot/tailnet-rs)（別リポジトリ） | Tailnet に参加する部分。ほかの機器と共有する。Tailscale ノード（`tsnode`）、セットアップシェル（`tailnet-shell`）、その下の ESP32 用の土台（`tailnet-esp`。Wi-Fi、NVS、TLS、起動の流れ）。ファームウェアはコミットを固定した git 依存で取り込む。 |
+| [tailnet-rs](https://github.com/signal-slot/tailnet-rs)（別リポジトリ） | Tailnet に参加する部分。ほかの機器と共有する。crate `tailnet` 1 つで、Tailscale ノード、セットアップシェル、その下の ESP32 用の土台（feature `esp`。Wi-Fi、NVS、TLS、起動の流れ）を持つ。ファームウェアは crates.io から取り込む。 |
 | `crates/adapter-core` | アダプタ固有のロジックのうちハードウェアに依らない部分。ホストで単体テストする。設定とそのシェルコマンド（`port`、`baud`、`usbdrv`）、USB シリアルチップの回線設定、USB ディスクリプタ、USB/IP、ブリッジの Telnet と RFC 2217 の状態機械。 |
 | `firmware` | ESP32-S3 と ESP32-C3 のファームウェア（esp-idf-svc）。設定コンソール、UART の中継（XIAO ESP32S3 と ESP32C3）、USB ホスト（YD-ESP32-S3。CDC-ACM、FTDI、CP210x、CH34x）、Wi-Fi、Tailscale ノード、TCP ブリッジ。 |
 | `hardware/case` | YD-ESP32-S3 用の 3D プリントケース。OpenSCAD のソースと、そのまま印刷できる STL（ピンヘッダの有無の 2 種類）がある（[README](hardware/case/README-ja.md)）。 |

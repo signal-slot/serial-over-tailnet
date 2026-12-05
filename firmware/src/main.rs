@@ -41,8 +41,8 @@ use log::{info, warn};
 use std::sync::Arc;
 #[cfg(not(board_xiao))]
 use std::sync::OnceLock;
-use tailnet_esp::nvs_store::{self, NvsStore};
-use tailnet_esp::{boot, button, console, wifi, EspPlatform};
+use tailnet::esp::nvs_store::{self, NvsStore};
+use tailnet::esp::{boot, button, console, wifi, EspPlatform};
 
 pub const FIRMWARE_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The adapter board's UART header is bridged on the first port plus this,
@@ -59,7 +59,7 @@ fn main() -> Result<()> {
 
     let peripherals = Peripherals::take()?;
     let sysloop = EspSystemEventLoop::take()?;
-    tailnet_esp::flash_mode::match_bootloader();
+    tailnet::esp::flash_mode::match_bootloader();
     let nvs_part = EspDefaultNvsPartition::take()?;
     let store = Arc::new(NvsStore::open(nvs_part.clone(), "tsusb")?);
 
@@ -205,7 +205,7 @@ fn main() -> Result<()> {
                 base_port,
                 Box::new(move |interface, port, serial| {
                     let node = node.clone();
-                    let spawned = tailnet_esp::spawn_thread(
+                    let spawned = tailnet::esp::spawn_thread(
                         &format!("bridge{port}"),
                         8 * 1024,
                         true,
@@ -236,9 +236,9 @@ fn main() -> Result<()> {
                 .take()
                 .expect("the UART header is set up in both modes");
             let node = platform.node().expect("node started in normal mode");
-            tailnet_esp::spawn_thread(
+            tailnet::esp::spawn_thread(
                 "bridge-uart",
-                tailnet_esp::small_ram(8 * 1024, 4 * 1024),
+                tailnet::esp::small_ram(8 * 1024, 4 * 1024),
                 true,
                 Box::new(move || {
                     if let Err(e) = bridge::run(node, serial, port) {

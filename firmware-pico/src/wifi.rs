@@ -13,7 +13,7 @@ use embassy_futures::select::{select, Either};
 use embassy_net::Stack;
 use embassy_time::{with_timeout, Duration, Instant, Timer};
 use log::{info, warn};
-use tailnet_shell::{ApInfo, WifiNetwork};
+use tailnet::shell::{ApInfo, WifiNetwork};
 
 /// Wait between attempts to join a known network.
 const RETRY: Duration = Duration::from_secs(10);

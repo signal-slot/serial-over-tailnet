@@ -17,7 +17,7 @@ use core::time::Duration;
 use critical_section::Mutex;
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::channel::Channel;
-use tailnet_shell::{
+use tailnet::shell::{
     ApInfo, Console, NodeState, Platform, SavedConfig, Shell, StatusSnapshot, WifiNetwork,
 };
 
@@ -283,7 +283,7 @@ impl Platform for PicoPlatform {
 
     fn is_registered(&self) -> bool {
         config::values()
-            .get(tsnode::node::KEY_REGISTERED)
+            .get(tailnet::node::KEY_REGISTERED)
             .map(String::as_str)
             == Some("1")
     }
