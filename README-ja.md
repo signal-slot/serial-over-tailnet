@@ -45,7 +45,7 @@ flash の容量と PSRAM の方式はビルド時の固定設定なので、CI �
 ESP32-S3 のボードでは PSRAM は必須である。
 ネットワーク系スレッドのスタック、TLS のバッファ、ヒープの大半を PSRAM に置いている。
 ESP32-C3 には PSRAM がない。
-そのイメージはスタックとバッファを小さくしてビルドし（tsnode の feature `small-ram`）、ピア 50 台の Tailnet で RAM が 40 KB ほど空いている。
+そのイメージはスタックとバッファを小さくしてビルドし（`tailnet` の feature `small-ram`）、ピア 50 台の Tailnet で RAM が 40 KB ほど空いている。
 
 | イメージ | ボード | flash | PSRAM | 状況 |
 | --- | --- | --- | --- | --- |
@@ -78,25 +78,12 @@ tools/mkimage.sh n8r2 release
 
 | パス | 役割 |
 | --- | --- |
-| `crates/tsnode` | Tailscale ノード実装。制御プレーン（ts2021 Noise と最小の HTTP/2）、WireGuard、DERP、disco、STUN、smoltcp による TCP 終端。ホストでも ESP-IDF でも動く。 |
-| `crates/adapter-core` | 対話式セットアップシェル。入出力とデバイス操作を trait で抽象化し、ウィザードをホストで単体テストする。 |
-| `tools/hostnode` | tsnode を Linux で動かす検証ツール。実 Tailnet に参加して echo サーバを公開する。 |
+| [tailnet-rs](https://github.com/signal-slot/tailnet-rs)（別リポジトリ） | Tailnet に参加する部分。ほかの機器と共有する。crate `tailnet` 1 つで、Tailscale ノード、セットアップシェル、その下の ESP32 用の土台（feature `esp`。Wi-Fi、NVS、TLS、起動の流れ）を持つ。ファームウェアは crates.io から取り込む。 |
+| `crates/adapter-core` | アダプタ固有のロジックのうちハードウェアに依らない部分。ホストで単体テストする。設定とそのシェルコマンド（`port`、`baud`、`usbdrv`）、USB シリアルチップの回線設定、USB ディスクリプタ、USB/IP、ブリッジの Telnet と RFC 2217 の状態機械。 |
 | `firmware` | ESP32-S3 と ESP32-C3 のファームウェア（esp-idf-svc）。設定コンソール、UART の中継（XIAO ESP32S3 と ESP32C3）、USB ホスト（YD-ESP32-S3。CDC-ACM、FTDI、CP210x、CH34x）、Wi-Fi、Tailscale ノード、TCP ブリッジ。 |
 | `hardware/case` | YD-ESP32-S3 用の 3D プリントケース。OpenSCAD のソースと、そのまま印刷できる STL（ピンヘッダの有無の 2 種類）がある（[README](hardware/case/README-ja.md)）。 |
 | `hardware/xiao-carrier` | XIAO ESP32S3 用のキャリア基板。レベル変換と 4 ピンのヘッダを持つ。設計済みで未製作（[README](hardware/xiao-carrier/README-ja.md)）。 |
 | `hardware/board` | ESP32-S3-MINI-1 を使う独自のアダプタ基板。発注済みで未検証（[README](hardware/board/README-ja.md)）。 |
-
-tsnode の内部は次のモジュールに分かれる。
-
-| モジュール | 内容 |
-| --- | --- |
-| `controlbase`、`h2`、`control` | `/key` の取得、`POST /ts2021` による Noise IK ハンドシェイク、HTTP/2 での `/machine/register` と `/machine/map`。`/key` は常に TLS、Noise 経路は :80 の平文を試してから TLS に切り替える。 |
-| `wireguard` | Noise IKpsk2 ハンドシェイク（initiator と responder）、transport、replay window、rekey と keepalive のタイマ。 |
-| `derp` | DERP リレークライアント（TLS、fast-start、ping と pong、NotePreferred）。 |
-| `disco`、`stun` | 直接経路のための ping、pong、call-me-maybe と、STUN による公開エンドポイントの検出。 |
-| `magicsock` | UDP 直接経路と DERP 経路の選択、ハンドシェイクの処理、ピア表の管理。 |
-| `netstack` | smoltcp による Tailnet アドレス上の TCP 終端。 |
-| `node` | 上記をスレッドで束ねる。鍵は NVS またはファイルに永続化する。 |
 
 ## 使い方
 
@@ -392,10 +379,8 @@ IDF 自身の "Brownout detector was triggered" 行はログに残らないこ�
 ESP-IDF v5.5.5 とコンポーネント `espressif/usb_host_cdc_acm` は、初回ビルド時に `firmware/.embuild/` へ自動で取得される（数 GB、数分）。
 
 ```bash
-# ホスト側の単体テストと検証ツール
+# ホスト側の単体テスト（ノード自体のテストと、Linux で動かす検証ツールは tailnet-rs にある）
 cargo test
-cargo run -p hostnode -- probe-control                      # 制御プレーンの疎通（鍵なし登録で AuthURL が返れば良い）
-cargo run -p hostnode -- run --hostname tsnode-test        # 実 Tailnet に参加して echo サーバを公開（承認 URL を表示）
 
 # ファームウェア（n16r8 のイメージ。ほかは「ボードとイメージ」を参照）
 cd firmware
@@ -419,7 +404,6 @@ $PY -m esptool --chip esp32s3 --port /dev/ttyACM0 --baud 921600 write_flash \
 環境に合わせて読み替える。
 書き込みは上のとおり esptool で行う。
 `espflash` はこのファームウェアのイメージを受け付けない。
-`hostnode run` は鍵を `hostnode-state.json` に平文で保存する。
 
 ## 設計上の判断
 

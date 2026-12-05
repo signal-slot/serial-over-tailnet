@@ -36,11 +36,11 @@ The log lines that look like causes are not causes:
   `WifiManager::new`). It appears on every boot of every board. It says nothing
   about the stored password. This branch removes it.
 - A failed control connection does not reset the board. The node retries with
-  a back-off of 2 s to 60 s (`crates/tsnode/src/node.rs`, `sleep_backoff`). The
+  a back-off of 2 s to 60 s (tailnet-rs, `src/node/driver.rs`, `sleep_backoff`). The
   control dial fails because Wi-Fi is not up yet.
 - `wifi ORBI47 <password>` typed during the loop could not help. The command
   saves the network only after it has joined and has an IP address
-  (`crates/adapter-core/src/shell.rs`, `set_wifi`), and joining is the moment
+  (tailnet-rs, `src/shell.rs`, `set_wifi`), and joining is the moment
   the board browns out. So nothing was written, and nothing was erased.
   The node identity and the stored network are still there: every boot
   in the log prints the same machine key, and `wifi list` shows ORBI47.

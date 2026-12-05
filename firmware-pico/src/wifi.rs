@@ -4,7 +4,6 @@
 
 use crate::config;
 use crate::shell::{self, Request, Response};
-use adapter_core::shell::{ApInfo, WifiNetwork};
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -14,6 +13,7 @@ use embassy_futures::select::{select, Either};
 use embassy_net::Stack;
 use embassy_time::{with_timeout, Duration, Instant, Timer};
 use log::{info, warn};
+use tailnet::shell::{ApInfo, WifiNetwork};
 
 /// Wait between attempts to join a known network.
 const RETRY: Duration = Duration::from_secs(10);
@@ -142,6 +142,9 @@ impl Wifi {
             Request::Save(c) => {
                 Response::Done(config::modify(|v| shell::store_config(v, &c)).map_err(String::from))
             }
+            Request::SaveSettings(s) => Response::Done(
+                config::modify(|v| shell::store_settings(v, &s)).map_err(String::from),
+            ),
             Request::FactoryReset => Response::Done(config::erase().map_err(String::from)),
             Request::StartNode => Response::Done(crate::node::start(self.spawner, self.stack)),
         }

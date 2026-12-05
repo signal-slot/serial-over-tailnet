@@ -47,8 +47,8 @@ impl UartSerial {
     ) -> Result<UartSerial> {
         let cfg = config::Config::default()
             .baudrate(Hertz(baud))
-            .rx_fifo_size(crate::platform::small_ram(2048, 1024))
-            .tx_fifo_size(crate::platform::small_ram(1024, 512));
+            .rx_fifo_size(tailnet::esp::small_ram(2048, 1024))
+            .tx_fifo_size(tailnet::esp::small_ram(1024, 512));
         let uart = UartDriver::new(
             uart1,
             tx,

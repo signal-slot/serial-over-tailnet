@@ -1,5 +1,5 @@
-//! The setup shell: adapter-core's [`Shell`], the same as on the ESP32
-//! boards, run on core 1.
+//! The setup shell: tailnet-rs's [`Shell`] with the adapter's own settings,
+//! the same as on the ESP32 boards, run on core 1.
 //!
 //! The shell is written against blocking calls, so it gets a core of its
 //! own and waits by spinning. What needs the radio, the network stack or a
@@ -7,9 +7,7 @@
 //! [`Request`], and the shell waits for the [`Response`].
 
 use crate::{config, console};
-use adapter_core::shell::{
-    ApInfo, Console, NodeState, Platform, SavedConfig, Shell, StatusSnapshot, WifiNetwork,
-};
+use adapter_core::settings::Settings;
 use alloc::collections::BTreeMap;
 use alloc::format;
 use alloc::string::{String, ToString};
@@ -19,6 +17,9 @@ use core::time::Duration;
 use critical_section::Mutex;
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::channel::Channel;
+use tailnet::shell::{
+    ApInfo, Console, NodeState, Platform, SavedConfig, Shell, StatusSnapshot, WifiNetwork,
+};
 
 /// Work for core 0.
 pub enum Request {
@@ -26,6 +27,7 @@ pub enum Request {
     Connect { ssid: String, password: String },
     Reconnect,
     Save(SavedConfig),
+    SaveSettings(Settings),
     FactoryReset,
     StartNode,
 }
@@ -83,9 +85,33 @@ const K_PORT: &str = "port";
 const K_BAUD: &str = "baud";
 const K_USBDRV: &str = "usbdrv";
 
-/// The shell's settings as stored; `None` until something is saved, as on
-/// the ESP32. Settings made before any Wi-Fi network count: the wizard saves
-/// what this returns, and dropping them there lost them.
+/// The adapter's own settings (`port`, `baud`, `usbdrv`) as stored.
+pub fn settings() -> Settings {
+    let v = config::values();
+    Settings {
+        tcp_port: v.get(K_PORT).and_then(|p| p.parse().ok()),
+        baud_rate: v.get(K_BAUD).and_then(|b| b.parse().ok()),
+        usb_driver: v.get(K_USBDRV).cloned(),
+    }
+}
+
+/// Writes `s` into the stored values, replacing the adapter's settings.
+pub fn store_settings(v: &mut BTreeMap<String, String>, s: &Settings) {
+    let values = [
+        (K_PORT, s.tcp_port.map(|p| p.to_string())),
+        (K_BAUD, s.baud_rate.map(|b| b.to_string())),
+        (K_USBDRV, s.usb_driver.clone()),
+    ];
+    for (k, val) in values {
+        match val {
+            Some(val) => v.insert(k.into(), val),
+            None => v.remove(k),
+        };
+    }
+}
+
+/// Wi-Fi, the hostname and the auth key as stored; `None` until something
+/// is saved, as on the ESP32.
 pub fn saved_config() -> Option<SavedConfig> {
     let v = config::values();
     let networks: Vec<WifiNetwork> = v
@@ -103,9 +129,6 @@ pub fn saved_config() -> Option<SavedConfig> {
         networks,
         hostname: v.get(K_HOST).cloned().unwrap_or_default(),
         auth_key: v.get(K_AUTHKEY).cloned(),
-        tcp_port: v.get(K_PORT).and_then(|p| p.parse().ok()),
-        baud_rate: v.get(K_BAUD).and_then(|b| b.parse().ok()),
-        usb_driver: v.get(K_USBDRV).cloned(),
     };
     (cfg != SavedConfig::default()).then_some(cfg)
 }
@@ -115,12 +138,10 @@ pub fn has_wifi() -> bool {
     saved_config().is_some_and(|c| !c.networks.is_empty())
 }
 
-/// Writes `c` into the stored values, replacing the shell's settings.
+/// Writes `c` into the stored values, replacing Wi-Fi, the hostname and the
+/// auth key; the adapter's settings stay.
 pub fn store_config(v: &mut BTreeMap<String, String>, c: &SavedConfig) {
-    v.retain(|k, _| {
-        !(k.starts_with(K_WIFI)
-            || [K_HOST, K_AUTHKEY, K_PORT, K_BAUD, K_USBDRV].contains(&k.as_str()))
-    });
+    v.retain(|k, _| !(k.starts_with(K_WIFI) || [K_HOST, K_AUTHKEY].contains(&k.as_str())));
     for (i, n) in c.networks.iter().enumerate() {
         v.insert(
             format!("{K_WIFI}{i}"),
@@ -130,16 +151,8 @@ pub fn store_config(v: &mut BTreeMap<String, String>, c: &SavedConfig) {
     if !c.hostname.is_empty() {
         v.insert(K_HOST.into(), c.hostname.clone());
     }
-    let optional = [
-        (K_AUTHKEY, c.auth_key.clone()),
-        (K_PORT, c.tcp_port.map(|p| p.to_string())),
-        (K_BAUD, c.baud_rate.map(|b| b.to_string())),
-        (K_USBDRV, c.usb_driver.clone()),
-    ];
-    for (k, val) in optional {
-        if let Some(val) = val {
-            v.insert(k.into(), val);
-        }
+    if let Some(key) = &c.auth_key {
+        v.insert(K_AUTHKEY.into(), key.clone());
     }
 }
 
@@ -168,6 +181,38 @@ impl Console for UsbConsole {
 struct PicoPlatform;
 
 impl Platform for PicoPlatform {
+    fn product(&self) -> &str {
+        "serial-over-tailnet"
+    }
+
+    fn default_hostname(&self) -> &str {
+        "target-console"
+    }
+
+    fn app_help(&self) -> &[&str] {
+        adapter_core::settings::HELP
+    }
+
+    fn app_command(&self, verb: &str, args: &[&str]) -> Option<String> {
+        let mut settings = settings();
+        Some(match settings.command(verb, args)? {
+            Ok(()) => match call(Request::SaveSettings(settings)) {
+                Response::Done(Ok(())) => "saved".into(),
+                Response::Done(Err(e)) => format!("save failed: {e}"),
+                _ => "internal error".into(),
+            },
+            Err(usage) => usage,
+        })
+    }
+
+    fn app_config(&self) -> String {
+        settings().describe()
+    }
+
+    fn after_setup(&self) -> &str {
+        "Connect the adapter's UART to the target board."
+    }
+
     fn status(&self) -> StatusSnapshot {
         let node = crate::node::snapshot();
         StatusSnapshot {
@@ -177,14 +222,16 @@ impl Platform for PicoPlatform {
             node: Some(self.node_state()),
             derp: node.as_ref().map_or("-".into(), |s| s.derp.clone()),
             peers: node.as_ref().map_or("-".into(), |s| s.peers.clone()),
-            usb: "console (this board has no USB host)".into(),
+            app: alloc::vec![
+                ("USB".into(), "console (this board has no USB host)".into()),
+                ("Board".into(), "Raspberry Pi Pico 2 W".into()),
+            ],
             heap: format!(
                 "free {} KB, used {} KB",
                 crate::HEAP.free() / 1024,
                 crate::HEAP.used() / 1024
             ),
             last_reset: critical_section::with(|cs| LAST_RESET.borrow_ref(cs).clone()),
-            board: "Raspberry Pi Pico 2 W".into(),
         }
     }
 
@@ -236,7 +283,7 @@ impl Platform for PicoPlatform {
 
     fn is_registered(&self) -> bool {
         config::values()
-            .get(tsnode::node::KEY_REGISTERED)
+            .get(tailnet::node::KEY_REGISTERED)
             .map(String::as_str)
             == Some("1")
     }

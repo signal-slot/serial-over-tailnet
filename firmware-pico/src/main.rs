@@ -1,7 +1,7 @@
 //! serial-over-tailnet on the Raspberry Pi Pico 2 W.
 //!
 //! Core 0 runs the async side (USB console, Wi-Fi, network); core 1 runs
-//! the setup shell, the same as on the ESP32 boards. The node is tsnode's
+//! the setup shell, the same as on the ESP32 boards. The node is tailnet's
 //! state machines driven by embassy tasks ([`node`]); the bridge carries
 //! UART0 to a TCP port on the tailnet ([`bridge`]).
 
@@ -145,9 +145,9 @@ async fn main(spawner: Spawner) {
     spawner.spawn(net_task(runner).unwrap());
 
     // The serial bridge: UART0 on GP0 (TX) and GP1 (RX).
-    let saved = shell::saved_config();
+    let settings = shell::settings();
     let mut uart_cfg = uart::Config::default();
-    uart_cfg.baudrate = saved.as_ref().and_then(|c| c.baud_rate).unwrap_or(115_200);
+    uart_cfg.baudrate = settings.baud();
     static UART_TX: StaticCell<[u8; 1024]> = StaticCell::new();
     static UART_RX: StaticCell<[u8; 2048]> = StaticCell::new();
     let uart = uart::BufferedUart::new(
@@ -160,10 +160,7 @@ async fn main(spawner: Spawner) {
         uart_cfg,
     );
     let (tx, rx) = uart.split();
-    let port = saved
-        .as_ref()
-        .and_then(|c| c.tcp_port)
-        .unwrap_or(bridge::DEFAULT_PORT);
+    let port = settings.tcp_port.unwrap_or(bridge::DEFAULT_PORT);
     spawner.spawn(bridge::bridge_task(tx, rx, port).unwrap());
 
     wifi::Wifi::new(control, stack, spawner).run().await

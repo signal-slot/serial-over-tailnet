@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/tsnode", "crates/adapter-core", "tools/hostnode"]
+members = ["crates/adapter-core"]
 # The firmware crates target microcontrollers and carry their own toolchain and
 # .cargo/config: firmware/ (ESP32, ESP-IDF) and firmware-pico/ (Raspberry Pi
 # Pico 2 W, embassy) are built from their own directories.

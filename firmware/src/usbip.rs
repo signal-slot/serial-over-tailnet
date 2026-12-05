@@ -32,8 +32,8 @@ use std::collections::{BTreeMap, VecDeque};
 use std::ffi::c_void;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
-use tsnode::netstack::TcpStream;
-use tsnode::node::Node;
+use tailnet::netstack::TcpStream;
+use tailnet::node::Node;
 
 /// The largest URB accepted; its buffer comes out of the internal RAM.
 const MAX_URB: u32 = 32 * 1024;
@@ -329,19 +329,19 @@ pub fn start(node: Node) -> Result<UsbIpHandle> {
         ClientHandle(h)
     };
     let _ = server.client.set(client);
-    crate::platform::spawn_thread(
+    tailnet::esp::spawn_thread(
         "usbip-client",
         6 * 1024,
         false,
         Box::new(move || server.client_loop()),
     )?;
-    crate::platform::spawn_thread(
+    tailnet::esp::spawn_thread(
         "usbip-tx",
         6 * 1024,
         true,
         Box::new(move || server.write_loop()),
     )?;
-    crate::platform::spawn_thread(
+    tailnet::esp::spawn_thread(
         "usbip",
         8 * 1024,
         true,

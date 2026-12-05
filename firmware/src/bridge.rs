@@ -26,8 +26,8 @@ use log::{info, warn};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tsnode::netstack::TcpStream;
-use tsnode::node::Node;
+use tailnet::netstack::TcpStream;
+use tailnet::node::Node;
 
 /// Why a channel could not be opened for a client.
 #[derive(Debug)]
@@ -114,9 +114,9 @@ pub fn run<S: Serial>(node: Node, serial: S, port: u16) -> Result<()> {
     // caller's registers from the wrong place.
     let accepted: Arc<Mutex<Option<TcpStream>>> = Arc::new(Mutex::new(None));
     let accepted2 = accepted.clone();
-    crate::platform::spawn_thread(
+    tailnet::esp::spawn_thread(
         &format!("bridge-accept{port}"),
-        crate::platform::small_ram(6 * 1024, 3 * 1024),
+        tailnet::esp::small_ram(6 * 1024, 3 * 1024),
         true,
         Box::new(move || loop {
             let Some(conn) = listener.accept(Duration::from_secs(1)) else {
@@ -142,9 +142,9 @@ pub fn run<S: Serial>(node: Node, serial: S, port: u16) -> Result<()> {
     let slot: Arc<Mutex<Option<RxJob>>> = Arc::new(Mutex::new(None));
     let slot2 = slot.clone();
     let serial2 = serial.clone();
-    crate::platform::spawn_thread(
+    tailnet::esp::spawn_thread(
         &format!("bridge-rx{port}"),
-        crate::platform::small_ram(6 * 1024, 4 * 1024),
+        tailnet::esp::small_ram(6 * 1024, 4 * 1024),
         true,
         Box::new(move || loop {
             let job = slot2.lock().unwrap().take();

@@ -1,5 +1,6 @@
 //! Platform-independent logic for the adapter firmware, kept separate so it can
-//! be unit-tested on the host: the interactive setup shell, the line-setting
+//! be unit-tested on the host: the adapter's settings and their commands in
+//! the setup shell (the shell itself is tailnet-rs's), the line-setting
 //! encodings of USB-serial chips, the reading of USB descriptors and the
 //! Telnet/RFC 2217 state machine of the bridge.
 //!
@@ -12,7 +13,7 @@
 extern crate alloc;
 
 pub mod rfc2217;
-pub mod shell;
+pub mod settings;
 pub mod usbdesc;
 pub mod usbip;
 pub mod usbserial;

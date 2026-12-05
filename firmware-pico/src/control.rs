@@ -1,5 +1,5 @@
 //! Talks to the control server over embassy-net sockets: fetches its key
-//! from `/key` (HTTPS) and drives tsnode's sans-IO [`ControlConn`] (Noise
+//! from `/key` (HTTPS) and drives tailnet's sans-IO [`ControlConn`] (Noise
 //! upgrade, then HTTP/2) over plain TCP port 80.
 
 use crate::tls::TlsStream;
@@ -13,11 +13,11 @@ use embassy_net::{IpAddress, Stack};
 use embassy_time::{with_timeout, Duration};
 use embedded_io_async::Write;
 use serde::Deserialize;
-use tsnode::controlconn::ControlConn;
-use tsnode::h2::Body;
-use tsnode::http1;
-use tsnode::keys::{parse_prefixed, MACHINE_PUB_PREFIX};
-use tsnode::types::CAPABILITY_VERSION;
+use tailnet::controlconn::ControlConn;
+use tailnet::h2::Body;
+use tailnet::http1;
+use tailnet::keys::{parse_prefixed, MACHINE_PUB_PREFIX};
+use tailnet::types::CAPABILITY_VERSION;
 
 pub const HOST: &str = "controlplane.tailscale.com";
 const TIMEOUT: Duration = Duration::from_secs(30);
