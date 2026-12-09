@@ -50,6 +50,7 @@ The ESP32-C3 has none; its image is built with smaller stacks and buffers (featu
 | `xiao-s3` | Seeed Studio XIAO ESP32S3 | 8 MB | 8 MB octal | supported |
 | `xiao-c3` | Seeed Studio XIAO ESP32C3 | 4 MB | none | supported (UART tried in a loopback) |
 | `n16r8` | YD-ESP32-S3 with an N16R8 module | 16 MB | 8 MB octal | supported |
+| `n16r8` | YN038 with an ESP32-S3-WROOM-1-N16R8 module | 16 MB | 8 MB octal | supported (USB host tried with a Verdin iMX95; serial bridge not yet tried) |
 | `n8r2` | YD-ESP32-S3 with an N8R2 module | 8 MB | 2 MB quad | supported |
 | `n8r8` | YD-ESP32-S3 with an N8R8 module | 8 MB | 8 MB octal | built |
 | | modules without PSRAM (N4, N8, N16) | | none | not supported |
@@ -93,6 +94,7 @@ Two boards can be used; which one depends on where the target's console is.
 | Seeed Studio XIAO ESP32S3 | a 3.3 V UART of the target (pins or a debug connector) | none on a board that comes with pin headers |
 | Seeed Studio XIAO ESP32C3 | the same, on other pins | the same |
 | YD-ESP32-S3 | a USB serial interface of the target (its debug USB port) | required (the `USB-OTG` pad on the back) |
+| YN038 (ESP32-S3-WROOM-1) | the same as the YD-ESP32-S3 | the jumper on the back must be bridged |
 
 #### Seeed Studio XIAO ESP32S3
 
@@ -150,7 +152,7 @@ Buy the [**YD-ESP32-S3** from VCC-GND Studio (its page on AliExpress)](https://w
 On that page choose **N16R8** or **N8R2**: those two are supported.
 The board has two USB-C ports, labelled `COM` and `USB` ([photos and documents from its maker](https://github.com/vcc-gnd/YD-ESP32-S3)).
 
-**A note on radio certification.** The YD-ESP32-S3 is a good, inexpensive board. One thing to know before buying: its Wi-Fi module (marked `ESP32-S3-N16R8` or `ESP32-S3-N8R2`) is not one of Espressif's certified modules. It has no Japanese 技適 (we looked it up in the MIC database), and we have not found a radio certification for it in any other country either. Whether that matters depends on where you are: many countries put the obligation on sellers rather than on hobbyists, so please check the rules that apply to you. In Japan, the Radio Act asks the user's own equipment to carry the 技適 mark, so this board cannot be used there; for Japan we are making a board around the certified ESP32-S3-MINI-1 module, see [`hardware/board/`](hardware/board/) (designed and ordered in November 2026, not yet verified).
+**A note on radio certification.** The YD-ESP32-S3 is a good, inexpensive board. One thing to know before buying: its Wi-Fi module (marked `ESP32-S3-N16R8` or `ESP32-S3-N8R2`) is not one of Espressif's certified modules. It has no Japanese 技適 (we looked it up in the MIC database), and we have not found a radio certification for it in any other country either. Whether that matters depends on where you are: many countries put the obligation on sellers rather than on hobbyists, so please check the rules that apply to you. In Japan, the Radio Act asks the user's own equipment to carry the 技適 mark, so this board cannot be used there; in Japan use the YN038 below, whose ESP32-S3-WROOM-1 module is certified.
 
 Short the `USB-OTG` solder pad on the back of the board (shown below before bridging).
 
@@ -158,6 +160,22 @@ Short the `USB-OTG` solder pad on the back of the board (shown below before brid
 This is required: it feeds 5 V from the board to the target's USB port, and without it the target chip never powers up and is never detected.
 The two ports have fixed roles: **`COM` = 5 V power in** (a charger or a PC), **`USB` = the SBC** (the target's debug USB port). For flashing and setup, `COM` goes to the PC (it powers the board as well); `USB` can stay on the SBC.
 See "Power and wiring" below for the safety rule that follows from it.
+
+#### YN038 (ESP32-S3-WROOM-1)
+
+A board with `YN038` printed on it carries Espressif's own **ESP32-S3-WROOM-1-N16R8** module and is used like the YD-ESP32-S3, with the `n16r8` image.
+Its module is certified: 技適 construction design certification number 201-220052 (Espressif's ESP32-S3-WROOM-1).
+Check the module's metal can before buying or flashing: it reads `ESP32-S3-WROOM-1`, while the uncertified modules of the YD-ESP32-S3 read only `ESP32-S3-N16R8` or `ESP32-S3-N8R2`.
+
+It has two USB-C ports.
+One goes through a CH340C to UART0 (1a86:7523, `/dev/ttyUSB0` on Linux): use it for power, flashing, the boot log and the setup shell, as the YD-ESP32-S3's `COM` port.
+The other is the ESP32-S3's native USB (GPIO19 and GPIO20) and goes to the target.
+The native port's 5 V comes in through a diode; the solder jumper on the back bypasses it, so the board feeds 5 V to the target.
+It must be bridged (on our board it came bridged), and the same rule as on the YD-ESP32-S3 follows: never plug both ports into PCs at the same time.
+
+Verified so far: flashed through the CH340C port with esptool, it boots with 16 MB of flash and 8 MB of octal PSRAM, was set up over the CH340C port and joined the tailnet.
+On its native port it enumerated the USB device of a Toradex Verdin iMX95 (its Linux USB Ethernet gadget, CDC NCM), which needs the board's 5 V to connect, and exported it over USB/IP.
+Bridging a USB serial interface has not been tried on this board yet.
 
 ### Flash from a browser
 
@@ -170,6 +188,7 @@ Choose the board at the top of the page.
 
 - **XIAO ESP32S3**: connect its USB-C port to the PC. It shows up as `USB JTAG/serial debug unit` (303a:1001). If no port appears, unplug it, hold the `B` (BOOT) button and plug it in again.
 - **YD-ESP32-S3**: choose the module from the marking on its metal can (for example `ESP32-S3-N16R8`) and connect the `COM` port (CH343, 1a86:55d3). It flashes through the board's auto-download circuit, carries the boot log, and the target can stay plugged into the native port. The native port (303a:1001) works too and starts the wizard as soon as a terminal opens, but it disappears when setup completes and the port becomes the USB host; use it if the operating system does not list the COM port.
+- **YN038**: choose `YN038 (ESP32-S3-WROOM-1-N16R8)` and connect the port with the CH340C (1a86:7523). It flashes, logs and runs the setup shell like the YD-ESP32-S3's `COM` port.
 
 CI (GitHub Actions) builds every image on each push. Tags matching `v*` also attach `serial-over-tailnet-<image>.bin` (bootloader, partition table and app merged into one file) to a release.
 The merged file can be written with `esptool write_flash 0x0`, but it also overwrites the NVS area with 0xFF, which erases the configuration and registration.
@@ -314,6 +333,9 @@ For flashing and setup, connect the COM port to the PC; if you use the native po
 In normal operation, connect the COM port to power and the native port to the target.
 If the target is a CDC-ACM or FTDI-style bridge chip, that chip is usually bus-powered and needs this 5 V.
 A development board that powers itself from its debug port, such as an FRDM-MCXN947 with its MCU-Link, needs more than this 5 V can give: the probe does not enumerate, or the board keeps restarting. Power such a board from its own supply (another USB-C port of the board, or a charger) and connect only its debug port to the YD-ESP32-S3.
+
+**YN038.**
+The same as the YD-ESP32-S3, with the CH340C port in place of `COM`: power on the CH340C port, the target on the native port, never both ports on PCs.
 
 ### A board that resets every few seconds
 

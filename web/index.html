@@ -23,6 +23,7 @@
   html.no-serial .unsupported { display: block; }
   html.no-serial .needs-serial { display: none; }
   html.board-xiao .yd-only { display: none; }
+  html.board-xiao .ydboard-only, html.board-yn .ydboard-only { display: none; }
   .choose { border: 1px solid rgba(127,127,127,.4); border-radius: 6px; padding: .6rem .8rem; }
 </style>
 </head>
@@ -51,6 +52,9 @@
         <option value="n8r8">YD-ESP32-S3 N8R8 (8 MB, 8 MB PSRAM)</option>
         <option value="n8r2">YD-ESP32-S3 N8R2 (8 MB, 2 MB PSRAM)</option>
       </optgroup>
+      <optgroup label="ESP32-S3-WROOM-1 (USB)">
+        <option value="yn038">YN038 (ESP32-S3-WROOM-1-N16R8)</option>
+      </optgroup>
     </select>
   </label>
 </p>
@@ -66,21 +70,21 @@
   <li data-i18n-html="hw_2"></li>
   <li data-i18n-html="hw_3"></li>
 </ol>
-<p class="yd-only"><img src="usb-otg-pad.webp" alt="USB-OTG solder pad on the back of the board, still open" width="900" height="638" style="max-width:24rem;width:100%;height:auto;border-radius:6px"><br><small data-i18n="pad_caption"></small></p>
+<p class="yd-only ydboard-only"><img src="usb-otg-pad.webp" alt="USB-OTG solder pad on the back of the board, still open" width="900" height="638" style="max-width:24rem;width:100%;height:auto;border-radius:6px"><br><small data-i18n="pad_caption"></small></p>
 <p class="note yd-only" data-i18n="wire_warning"></p>
 
 <div class="needs-serial">
 <h2 data-i18n="flash_title"></h2>
 <ol>
   <li data-i18n-html="flash_1"></li>
-  <li class="yd-only" data-i18n-html="flash_module"></li>
+  <li class="yd-only ydboard-only" data-i18n-html="flash_module"></li>
   <li data-i18n-html="flash_2"></li>
   <li data-i18n-html="flash_3"></li>
 </ol>
 <p>
   <esp-web-install-button id="install" manifest="manifest-xiao-s3.json"></esp-web-install-button>
 </p>
-<p class="note yd-only" data-i18n="module_note"></p>
+<p class="note yd-only ydboard-only" data-i18n="module_note"></p>
 
 <h2 data-i18n="setup_title"></h2>
 <ol>
@@ -104,6 +108,16 @@
 <script>
 const STRINGS = {
   en: {
+    hw_title_yn: '1. Prepare the board',
+    hw_1_yn: 'Use a board with <strong><code>YN038</code></strong> printed on it that carries Espressif\'s own <strong>ESP32-S3-WROOM-1-N16R8</strong> module: the metal can reads <code>ESP32-S3-WROOM-1</code>. It has two USB-C ports: one goes through a CH340C to the serial console, the other is the native USB of the ESP32-S3.',
+    hw_cert_yn: '<strong>Radio certification.</strong> The ESP32-S3-WROOM-1 module has 技適: construction design certification number 201-220052. Elsewhere, please check the marking on the module and the rules that apply to you.',
+    hw_2_yn: 'Turn the board over and check that the solder jumper on the back is bridged. It bypasses the diode in front of the native port so that the board feeds 5 V to the target. Without it the target chip never powers up.',
+    hw_3_yn: 'Remember which port is which: <strong>the CH340C port = 5 V power in</strong> (a charger or a PC), <strong>the native port = the SBC</strong> (the target\'s debug USB port). For flashing and setup, the CH340C port goes to the PC.',
+    flash_1_yn: 'Connect the port with the CH340C to the PC (1a86:7523). It flashes the board through the auto-download circuit and shows the boot log. Never have both ports on PCs at the same time.',
+    flash_2_yn: 'Press the button below and pick the <code>USB Serial</code> (CH340) port in the dialog.',
+    setup_1_yn: 'Close the flashing dialog, press "Connect" and pick the same port. Press Enter and type <code>setup</code>.',
+    wire_2_yn: 'Connect the CH340C port to power (a PC or a charger) and the native port to the debug USB port of the target board.',
+    wire_warning_yn: 'With the jumper on the back bridged, never plug both USB ports into PCs at the same time: the 5 V of one port is fed into the other.',
     intro_xiaoc3: 'Flash a Seeed Studio XIAO ESP32C3 so that it bridges the 3.3 V UART console of a target board over Tailscale. Nothing to install: this page and a USB cable are enough.',
     hw_1_xiaoc3: 'Buy a <a href="https://wiki.seeedstudio.com/XIAO_ESP32C3_Getting_Started/"><strong>Seeed Studio XIAO ESP32C3</strong></a>. It has one USB-C port. Attach the antenna that comes in the package to the connector on the board.',
     hw_cert_xiaoc3: '<strong>Radio certification.</strong> In Japan this board is sold with 技適: construction design certification number 204-B00704, as <a href="https://akizukidenshi.com/catalog/g/g117454/">Akizuki Denshi lists it</a>. Elsewhere, please check the marking on the board and the rules that apply to you.',
@@ -126,7 +140,7 @@ const STRINGS = {
     pad_caption: 'The USB-OTG pad on the back of the board, before bridging. Join the two halves with a blob of solder.',
     hw_title: '1. Prepare the board (soldering required)',
     hw_1: 'Buy the <a href="https://www.aliexpress.com/item/1005004025123046.html"><strong>YD-ESP32-S3</strong> from VCC-GND Studio (its page on AliExpress)</a>. On that page choose <strong>N16R8</strong> or <strong>N8R2</strong>: those two are supported. The board has two USB-C ports, labelled <code>COM</code> and <code>USB</code> (<a href="https://github.com/vcc-gnd/YD-ESP32-S3">photos and documents from its maker</a>). When it arrives, turn it over and find the <code>USB-OTG</code> solder pad.',
-    hw_cert: "<strong>A note on radio certification.</strong> The YD-ESP32-S3 is a good, inexpensive board. Its Wi-Fi module is not one of Espressif's certified modules, though: it has no Japanese 技適, and we have not found a radio certification for it elsewhere. Whether that matters depends on where you are, so please check the rules that apply to you. In Japan the board cannot be used; for Japan we are making a board around the certified ESP32-S3-MINI-1 module (see <code>hardware/board</code> in the repository).",
+    hw_cert: "<strong>A note on radio certification.</strong> The YD-ESP32-S3 is a good, inexpensive board. Its Wi-Fi module is not one of Espressif's certified modules, though: it has no Japanese 技適, and we have not found a radio certification for it elsewhere. Whether that matters depends on where you are, so please check the rules that apply to you. In Japan the board cannot be used; choose the YN038 with the certified ESP32-S3-WROOM-1 module instead (at the top of this page).",
     hw_2: '<strong>Short the <code>USB-OTG</code> pad with solder.</strong> This is required: it feeds 5 V from the board to the target\'s USB port. Without it the target chip never powers up and nothing is detected.',
     intro: 'Flash an ESP32-S3 so that it bridges the USB serial console of a target board over Tailscale. Nothing to install: this page and a USB cable are enough.',
     version: 'Version:',
@@ -150,6 +164,16 @@ const STRINGS = {
     source: 'Source code and details:',
   },
   ja: {
+    hw_title_yn: '1. ボードを準備する',
+    hw_1_yn: '基板に <strong><code>YN038</code></strong> と印刷され、Espressif 純正の <strong>ESP32-S3-WROOM-1-N16R8</strong> モジュールを載せたボードを使う。モジュールの金属カバーに <code>ESP32-S3-WROOM-1</code> と刻印されている。USB-C は 2 つあり、片方は CH340C を通ってシリアルコンソールに、もう片方は ESP32-S3 の native USB につながっている。',
+    hw_cert_yn: '<strong>無線の認証。</strong>ESP32-S3-WROOM-1 モジュールは技適を取得しています。工事設計認証番号は 201-220052 です。ほかの国では、モジュールの表示とお住まいの国の規則を確かめてください。',
+    hw_2_yn: 'ボードを裏返し、裏面のはんだジャンパが短絡されていることを確かめる。native 側の手前のダイオードを迂回し、ボードから対象へ 5 V を送るためのものである。短絡されていないと対象のチップに電源が入らない。',
+    hw_3_yn: 'ポートの役割を覚えておく。<strong>CH340C 側 = 5 V の給電</strong>（充電器か PC）、<strong>native 側 = SBC</strong>（対象のデバッグ用 USB ポート）。書き込みと設定は CH340C 側を PC につないで行う。',
+    flash_1_yn: 'CH340C 側のポートを PC につなぐ（1a86:7523）。自動ダウンロード回路で書き込め、起動ログも見える。両方のポートを同時に PC へ挿さない。',
+    flash_2_yn: '下のボタンを押し、ダイアログで <code>USB Serial</code>（CH340）のポートを選ぶ。',
+    setup_1_yn: '書き込みのダイアログを閉じてから「接続」を押し、同じポートを選ぶ。Enter を押してから <code>setup</code> と入力する。',
+    wire_2_yn: 'CH340C 側を電源（PC か充電器）に、native 側を対象ボードのデバッグ用 USB につなぐ。',
+    wire_warning_yn: '裏面のジャンパが短絡されているので、2 つの USB ポートを同時に PC へ挿さないこと。片方の 5 V がもう片方へ流れ込む。',
     intro_xiaoc3: 'Seeed Studio XIAO ESP32C3 に書き込んで、対象ボードの 3.3 V の UART コンソールを Tailscale 経由で使えるようにします。ソフトウェアの導入は不要で、このページと USB ケーブルだけで完了します。',
     hw_1_xiaoc3: '<a href="https://wiki.seeedstudio.com/XIAO_ESP32C3_Getting_Started/"><strong>Seeed Studio XIAO ESP32C3</strong></a> を買う。USB-C は 1 つである。箱に入っているアンテナをボードのコネクタに取り付ける。',
     hw_cert_xiaoc3: '<strong>無線の認証。</strong>日本では技適付きで売られています。工事設計認証番号は 204-B00704 です（<a href="https://akizukidenshi.com/catalog/g/g117454/">秋月電子通商の商品ページ</a>の記載）。ほかの国では、ボードの表示とお住まいの国の規則を確かめてください。',
@@ -172,7 +196,7 @@ const STRINGS = {
     pad_caption: '裏面の USB-OTG パッド（短絡前）。2 つの半分をはんだでつなぐ。',
     hw_title: '1. ボードを準備する（はんだ付けが要る）',
     hw_1: '<a href="https://ja.aliexpress.com/item/1005004025123046.html">VCC-GND Studio の <strong>YD-ESP32-S3</strong>（AliExpress の商品ページ）</a>を買う。商品ページの選択肢から <strong>N16R8</strong> か <strong>N8R2</strong> を選ぶ。この 2 つに対応している。ボードには USB-C が 2 つあり、<code>COM</code> と <code>USB</code> と書いてある（<a href="https://github.com/vcc-gnd/YD-ESP32-S3">メーカーの写真と資料</a>）。届いたら裏返して <code>USB-OTG</code> のはんだパッドを探す。',
-    hw_cert: '<strong>無線の認証についてのお知らせ。</strong>YD-ESP32-S3 は安くてよいボードです。ただし、載っている Wi-Fi モジュールは Espressif の認証済みモジュールではなく、技適を取得していません。ほかの国の無線認証も見つかっていません。問題になるかどうかは国によるので、お住まいの国の規則を確かめてください。日本ではこのボードは使えません。日本向けには、認証済みの ESP32-S3-MINI-1 モジュールを使う基板を作っています（リポジトリの <code>hardware/board</code>）。',
+    hw_cert: '<strong>無線の認証についてのお知らせ。</strong>YD-ESP32-S3 は安くてよいボードです。ただし、載っている Wi-Fi モジュールは Espressif の認証済みモジュールではなく、技適を取得していません。ほかの国の無線認証も見つかっていません。問題になるかどうかは国によるので、お住まいの国の規則を確かめてください。日本ではこのボードは使えません。代わりに、認証済みの ESP32-S3-WROOM-1 モジュールを載せた YN038 を選んでください（このページの最初）。',
     hw_2: '<strong><code>USB-OTG</code> パッドをはんだで短絡する。</strong>これは必須である。ボードから対象の USB ポートへ 5 V を送るためのもので、短絡しないと対象のチップに電源が入らず、何も検出されない。',
     intro: 'ESP32-S3 に書き込んで、対象ボードの USB シリアルコンソールを Tailscale 経由で使えるようにします。ソフトウェアの導入は不要で、このページと USB ケーブルだけで完了します。',
     version: 'バージョン:',
@@ -196,6 +220,16 @@ const STRINGS = {
     source: 'ソースコードと詳細:',
   },
   zh: {
+    hw_title_yn: '1. 准备开发板',
+    hw_1_yn: '使用板上印有 <strong><code>YN038</code></strong>、搭载乐鑫原厂 <strong>ESP32-S3-WROOM-1-N16R8</strong> 模组的开发板：模组金属屏蔽罩上印有 <code>ESP32-S3-WROOM-1</code>。它有两个 USB-C 口：一个经 CH340C 接串口控制台，另一个是 ESP32-S3 的原生 USB。',
+    hw_cert_yn: '<strong>无线认证。</strong>ESP32-S3-WROOM-1 模组有日本技适：工事设计认证号 201-220052。在其他国家，请查看模组上的标识和适用于你的规定。',
+    hw_2_yn: '把开发板翻到背面，确认背面的焊接跳线已短接。它绕过原生 USB 口前的二极管，使开发板向目标板输出 5 V。没有短接时目标芯片不会上电。',
+    hw_3_yn: '记住两个口的用途：<strong>CH340C 口 = 5 V 电源输入</strong>（充电器或电脑），<strong>原生口 = SBC</strong>（目标板的调试 USB 口）。写入和设置时把 CH340C 口接到电脑。',
+    flash_1_yn: '将 CH340C 那个口连接到电脑（1a86:7523）。它通过自动下载电路写入，并显示启动日志。不要同时把两个口都接到电脑上。',
+    flash_2_yn: '点击下方按钮，在对话框中选择 <code>USB Serial</code>（CH340）端口。',
+    setup_1_yn: '关闭写入对话框，点击"连接"，选择同一个端口。先按 Enter，再输入 <code>setup</code>。',
+    wire_2_yn: '将 CH340C 口接电源（电脑或充电器），将原生 USB 口接目标板的调试 USB 口。',
+    wire_warning_yn: '背面的跳线已短接，请勿同时把两个 USB 口都接到电脑上：一个口的 5 V 会流入另一个口。',
     intro_xiaoc3: '给 Seeed Studio XIAO ESP32C3 写入固件，通过 Tailscale 桥接目标板的 3.3 V UART 控制台。无需安装任何软件：只要这个页面和一根 USB 线。',
     hw_1_xiaoc3: '购买 <a href="https://wiki.seeedstudio.com/XIAO_ESP32C3_Getting_Started/"><strong>Seeed Studio XIAO ESP32C3</strong></a>。它只有一个 USB-C 口。把包装里附带的天线装到板上的天线座上。',
     hw_cert_xiaoc3: '<strong>无线认证。</strong>在日本，这块板带有技适认证出售：工事设计认证号为 204-B00704（见<a href="https://akizukidenshi.com/catalog/g/g117454/">秋月电子通商的商品页</a>）。在其他地区，请查看板上的标识，并确认当地的规定。',
@@ -218,7 +252,7 @@ const STRINGS = {
     pad_caption: '开发板背面的 USB-OTG 焊盘（短接前）。用焊锡把两半连起来。',
     hw_title: '1. 准备开发板（需要焊接）',
     hw_1: '购买<a href="https://www.aliexpress.com/item/1005004025123046.html">源地工作室（VCC-GND Studio）的 <strong>YD-ESP32-S3</strong>（AliExpress 商品页）</a>。在商品页的选项中选择 <strong>N16R8</strong> 或 <strong>N8R2</strong>：支持这两种。开发板有两个 USB-C 口，分别标有 <code>COM</code> 和 <code>USB</code>（<a href="https://github.com/vcc-gnd/YD-ESP32-S3">厂商的照片和资料</a>）。收到后翻到背面，找到 <code>USB-OTG</code> 焊盘。',
-    hw_cert: '<strong>关于无线认证的说明。</strong>YD-ESP32-S3 是一块价廉物美的开发板。不过它的 Wi-Fi 模组不是乐鑫的认证模组：没有日本的技适，我们也没有找到它在其他国家的无线认证。这是否成问题取决于你所在的国家，请了解适用于你的规定。在日本不能使用这块板子；面向日本，我们正在制作使用认证模组 ESP32-S3-MINI-1 的板子（见仓库中的 <code>hardware/board</code>）。',
+    hw_cert: '<strong>关于无线认证的说明。</strong>YD-ESP32-S3 是一块价廉物美的开发板。不过它的 Wi-Fi 模组不是乐鑫的认证模组：没有日本的技适，我们也没有找到它在其他国家的无线认证。这是否成问题取决于你所在的国家，请了解适用于你的规定。在日本不能使用这块板子；请改选搭载认证模组 ESP32-S3-WROOM-1 的 YN038（本页顶部）。',
     hw_2: '<strong>用焊锡短接 <code>USB-OTG</code> 焊盘。</strong>这是必需的：它把开发板的 5 V 送到目标板的 USB 口。不短接的话目标芯片不会上电，什么也检测不到。',
     intro: '将固件写入 ESP32-S3，即可通过 Tailscale 使用目标板的 USB 串口控制台。无需安装任何软件，只要本页面和一根 USB 线。',
     version: '版本:',
@@ -242,6 +276,16 @@ const STRINGS = {
     source: '源代码与详细说明:',
   },
   es: {
+    hw_title_yn: '1. Preparar la placa',
+    hw_1_yn: 'Usa una placa con <strong><code>YN038</code></strong> impreso que lleve el módulo original de Espressif <strong>ESP32-S3-WROOM-1-N16R8</strong>: la carcasa metálica dice <code>ESP32-S3-WROOM-1</code>. Tiene dos puertos USB-C: uno va por un CH340C a la consola serie y el otro es el USB nativo del ESP32-S3.',
+    hw_cert_yn: '<strong>Certificación de radio.</strong> El módulo ESP32-S3-WROOM-1 tiene 技適: número de certificación de diseño 201-220052. En otros países, comprueba las marcas del módulo y las normas que te correspondan.',
+    hw_2_yn: 'Da la vuelta a la placa y comprueba que el puente de soldadura de la parte trasera está cerrado. Puentea el diodo delante del puerto nativo para que la placa dé 5 V al objetivo. Sin él el chip del objetivo no se enciende.',
+    hw_3_yn: 'Recuerda qué puerto es cuál: <strong>el puerto del CH340C = entrada de 5 V</strong> (un cargador o un PC), <strong>el puerto nativo = la SBC</strong> (el puerto USB de depuración del objetivo). Para grabar y configurar, el puerto del CH340C va al PC.',
+    flash_1_yn: 'Conecta al PC el puerto con el CH340C (1a86:7523). Graba la placa mediante el circuito de descarga automática y muestra el registro de arranque. Nunca tengas los dos puertos en PCs a la vez.',
+    flash_2_yn: 'Pulsa el botón de abajo y elige el puerto <code>USB Serial</code> (CH340) en el diálogo.',
+    setup_1_yn: 'Cierra el diálogo de grabación, pulsa "Conectar" y elige el mismo puerto. Pulsa Enter y escribe <code>setup</code>.',
+    wire_2_yn: 'Conecta el puerto del CH340C a la alimentación (un PC o un cargador) y el puerto nativo al puerto USB de depuración de la placa objetivo.',
+    wire_warning_yn: 'Con el puente trasero cerrado, nunca conectes los dos puertos USB a PCs a la vez: los 5 V de un puerto entran en el otro.',
     intro_xiaoc3: 'Graba una Seeed Studio XIAO ESP32C3 para que haga de puente, a través de Tailscale, con la consola UART de 3,3 V de una placa de destino. No hay que instalar nada: bastan esta página y un cable USB.',
     hw_1_xiaoc3: 'Compra una <a href="https://wiki.seeedstudio.com/XIAO_ESP32C3_Getting_Started/"><strong>Seeed Studio XIAO ESP32C3</strong></a>. Tiene un solo puerto USB-C. Conecta la antena que viene en la caja al conector de la placa.',
     hw_cert_xiaoc3: '<strong>Certificación de radio.</strong> En Japón esta placa se vende con 技適: número de certificación de diseño 204-B00704, según <a href="https://akizukidenshi.com/catalog/g/g117454/">la ficha de Akizuki Denshi</a>. En otros países, comprueba las marcas de la placa y las normas que te correspondan.',
@@ -264,7 +308,7 @@ const STRINGS = {
     pad_caption: 'El pad USB-OTG en la parte trasera de la placa, antes de puentearlo. Une las dos mitades con una gota de estaño.',
     hw_title: '1. Preparar la placa (hay que soldar)',
     hw_1: 'Compra la <a href="https://www.aliexpress.com/item/1005004025123046.html"><strong>YD-ESP32-S3</strong> de VCC-GND Studio (su página en AliExpress)</a>. En esa página elige <strong>N16R8</strong> o <strong>N8R2</strong>: esas dos están soportadas. La placa tiene dos puertos USB-C, rotulados <code>COM</code> y <code>USB</code> (<a href="https://github.com/vcc-gnd/YD-ESP32-S3">fotos y documentos del fabricante</a>). Cuando llegue, dale la vuelta y localiza el pad de soldadura <code>USB-OTG</code>.',
-    hw_cert: '<strong>Una nota sobre la certificación de radio.</strong> La YD-ESP32-S3 es una placa buena y barata. Su módulo Wi-Fi, sin embargo, no es uno de los módulos certificados de Espressif: no tiene la certificación japonesa 技適 y no hemos encontrado una certificación de radio para él en otros países. Que eso importe depende de dónde estés, así que consulta las normas que se te aplican. En Japón la placa no puede usarse; para Japón estamos haciendo una placa con el módulo certificado ESP32-S3-MINI-1 (véase <code>hardware/board</code> en el repositorio).',
+    hw_cert: '<strong>Una nota sobre la certificación de radio.</strong> La YD-ESP32-S3 es una placa buena y barata. Su módulo Wi-Fi, sin embargo, no es uno de los módulos certificados de Espressif: no tiene la certificación japonesa 技適 y no hemos encontrado una certificación de radio para él en otros países. Que eso importe depende de dónde estés, así que consulta las normas que se te aplican. En Japón la placa no puede usarse; elige en su lugar la YN038, con el módulo certificado ESP32-S3-WROOM-1 (al principio de esta página).',
     hw_2: '<strong>Puentea el pad <code>USB-OTG</code> con soldadura.</strong> Es obligatorio: lleva los 5 V de la placa al puerto USB de la placa objetivo. Sin él, el chip objetivo nunca se enciende y no se detecta nada.',
     intro: 'Graba un ESP32-S3 para acceder a la consola serie USB de una placa a través de Tailscale. No hay nada que instalar: bastan esta página y un cable USB.',
     version: 'Versión:',
@@ -302,9 +346,10 @@ function pickLanguage() {
   return 'en';
 }
 
-// The board the page is showing: 'yd' (YD-ESP32-S3, USB host) or 'xiao'
-// (Seeed Studio XIAO ESP32S3, UART). A string with the key `<name>_xiao`
-// replaces `<name>` for the XIAO.
+// The board the page is showing: 'yd' (YD-ESP32-S3, USB host), 'yn'
+// (YN038 with an ESP32-S3-WROOM-1, USB host) or 'xiao' (Seeed Studio XIAO
+// ESP32S3, UART). A string with the key `<name>_xiao` replaces `<name>` for
+// the XIAO, `<name>_yn` for the YN038.
 let board = 'yd';
 let language = 'en';
 
@@ -313,7 +358,8 @@ function applyLanguage(lang) {
   const all = STRINGS[lang];
   // The XIAO ESP32C3 takes the XIAO's strings except where it has its own.
   const t = (key) =>
-    (board === 'xiaoc3' && all[key + '_xiaoc3']) || (board !== 'yd' && all[key + '_xiao']) || all[key];
+    (board === 'xiaoc3' && all[key + '_xiaoc3']) || (board === 'yn' && all[key + '_yn']) ||
+    (board !== 'yd' && board !== 'yn' && all[key + '_xiao']) || all[key];
   document.documentElement.lang = lang;
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-html]').forEach((el) => { el.innerHTML = t(el.dataset.i18nHtml); });
@@ -330,10 +376,14 @@ const variantSelects = [...document.querySelectorAll('select.variant')];
 function applyVariant(v) {
   if (![...variantSelects[0].options].some((o) => o.value === v)) v = 'xiao-s3';
   variantSelects.forEach((sel) => { sel.value = v; });
-  board = { 'xiao-s3': 'xiao', 'xiao-c3': 'xiaoc3' }[v] || 'yd';
-  document.documentElement.classList.toggle('board-xiao', board !== 'yd');
-  document.getElementById('overview').src = board !== 'yd' ? 'overview-xiao.webp' : 'overview.webp';
-  document.getElementById('install').setAttribute('manifest', `manifest-${v}.json`);
+  board = { 'xiao-s3': 'xiao', 'xiao-c3': 'xiaoc3', yn038: 'yn' }[v] || 'yd';
+  const usb = board === 'yd' || board === 'yn';
+  document.documentElement.classList.toggle('board-xiao', !usb);
+  document.documentElement.classList.toggle('board-yn', board === 'yn');
+  document.getElementById('overview').src = usb ? 'overview.webp' : 'overview-xiao.webp';
+  // The YN038 carries the same module as the YD-ESP32-S3 N16R8 and takes its image.
+  const image = { yn038: 'n16r8' }[v] || v;
+  document.getElementById('install').setAttribute('manifest', `manifest-${image}.json`);
   try { localStorage.setItem('variant', v); } catch (e) {}
   applyLanguage(language);
 }
@@ -382,12 +432,14 @@ async function readLoop() {
 async function connect() {
   try {
     // The shell runs on both the native USB Serial/JTAG port (Espressif,
-    // 303a) and UART0, which the CH343 on the COM port of these boards
-    // (1a86:55d3) exposes. The flashing dialog accepts either, so offer
-    // both here too; a board flashed over COM is set up over COM.
+    // 303a) and UART0, which the CH343 on the COM port of the YD-ESP32-S3
+    // (1a86:55d3) or the CH340C of the YN038 (1a86:7523) exposes. The
+    // flashing dialog accepts either, so offer both here too; a board
+    // flashed over COM is set up over COM.
     port = await navigator.serial.requestPort({ filters: [
       { usbVendorId: 0x303a },
       { usbVendorId: 0x1a86, usbProductId: 0x55d3 },
+      { usbVendorId: 0x1a86, usbProductId: 0x7523 },
     ] });
     await port.open({ baudRate: 115200 });
     // Both lines asserted is the "no reset" state of the USB Serial/JTAG
