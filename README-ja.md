@@ -30,6 +30,7 @@ Tailscale のノードとして必要な機能（制御プロトコル、WireGua
 - FT4232H で 3 ポートを同時に claim し、4 つ目のポートのクライアントが拒否されること。
 - アダプタ再起動、Wi-Fi 再接続、USB 抜き差しからの復帰。
 - USB/IP モードの YD-ESP32-S3 での、FRDM-MCXN947 の MCU-Link の利用。Linux PC から `usbip attach` で取り込み、probe-rs で MCXN947 を消去し、flash に 712 KB を書いて検証した。ボードのコンソールも MCU-Link のシリアルポートで読めた。
+- USB/IP モードの YN038 での、Toradex Verdin iMX95 の USB Ethernet ガジェット（CDC NCM）の利用。Linux PC に取り込み、それを通して iMX95 に ping と SSH が届いた。
 
 まだのものは次のとおりである。
 

@@ -30,6 +30,7 @@ Working end to end:
 - On the FT4232H, three ports claimed at once and a client on the fourth port refused.
 - Recovery after adapter reboot, Wi-Fi reconnection and USB replug.
 - With a YD-ESP32-S3 in USB/IP mode: the MCU-Link of an FRDM-MCXN947 attached on a Linux PC with `usbip attach`, probe-rs erasing the MCXN947, writing 712 KB to its flash and verifying it, and the board's console on the MCU-Link's serial port.
+- With a YN038 in USB/IP mode: the USB Ethernet gadget (CDC NCM) of a Toradex Verdin iMX95 attached on a Linux PC, with ping and SSH to the iMX95 through it.
 
 Not yet:
 
