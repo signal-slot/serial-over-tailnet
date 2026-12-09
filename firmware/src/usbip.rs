@@ -37,8 +37,20 @@ use tailnet::node::Node;
 
 /// The largest URB accepted; its buffer comes out of the internal RAM.
 const MAX_URB: u32 = 32 * 1024;
-/// Buffers of the URBs in flight together; a submit past this waits.
-const MAX_INFLIGHT_BYTES: usize = 64 * 1024;
+/// Buffers of the bulk and interrupt IN URBs in flight together. Such a
+/// URB ends when the device has something to send, which may be never, so
+/// one past this is not waited for in the session's loop but kept back
+/// (`State::deferred`) and submitted when another IN URB ends. A Linux
+/// usbnet driver keeps four 16 KB IN URBs queued (seen with the CDC NCM
+/// gadget of a Verdin iMX95); when they were counted against the same
+/// limit as everything else, every write waited for the device to send
+/// something first, and the link stalled.
+const MAX_IN_BYTES: usize = 48 * 1024;
+/// Buffers of the other URBs (OUT and control) in flight together; a
+/// submit past this waits, as these end by themselves. Together with
+/// `MAX_IN_BYTES` it is what the internal RAM can give: about 66 KB of it
+/// stayed free with 64 KB of buffers out.
+const MAX_OTHER_BYTES: usize = 16 * 1024;
 /// The one device's bus ID, as the PC names it in `usbip attach -b`.
 pub const BUSID: &str = "1-1";
 /// Linux `URB_ZERO_PACKET`: end an OUT transfer of whole packets with a
@@ -95,7 +107,7 @@ struct Urb {
     control: bool,
     /// The client's buffer length: IN data past it is an overflow.
     requested: u32,
-    /// Buffer size, counted against `MAX_INFLIGHT_BYTES`.
+    /// Buffer size, counted against `MAX_IN_BYTES` or `MAX_OTHER_BYTES`.
     bytes: usize,
     /// The client unlinked it; the value is the unlink's own seqnum.
     unlink: Option<u32>,
@@ -122,9 +134,29 @@ struct State {
     internal_done: BTreeMap<usize, (u32, usize)>,
     replies: VecDeque<Vec<u8>>,
     inflight_bytes: usize,
+    /// IN URBs kept back for room (`MAX_IN_BYTES`), oldest first.
+    deferred: VecDeque<Deferred>,
     conn: Option<Arc<TcpStream>>,
     /// The session cannot go on (a write failed, the device left).
     broken: bool,
+}
+
+/// An IN URB not submitted yet, for lack of buffer room.
+struct Deferred {
+    session: u32,
+    submit: Submit,
+}
+
+impl State {
+    /// Buffer bytes out for bulk and interrupt IN URBs, parked ones included.
+    fn in_bytes(&self) -> usize {
+        self.inflight
+            .values()
+            .chain(self.parked.iter().map(|(_, u)| u))
+            .filter(|u| u.dir_in && !u.control && !u.internal)
+            .map(|u| u.bytes)
+            .sum()
+    }
 }
 
 pub struct UsbIp {
@@ -390,6 +422,7 @@ impl UsbIp {
                     ticks(Duration::from_millis(100)),
                 );
             }
+            self.submit_deferred();
             let mut st = self.state.lock().unwrap();
             if let Some(address) = st.open_address.take() {
                 drop(st);
@@ -636,6 +669,7 @@ impl UsbIp {
             st.session = 0;
             st.conn = None;
             st.replies.clear();
+            st.deferred.clear();
         }
         self.release_all(true);
         let mut st = self.state.lock().unwrap();
@@ -693,10 +727,10 @@ impl UsbIp {
             if !s.dir_in && w_length != s.length {
                 setup[6..8].copy_from_slice(&(s.length as u16).to_le_bytes());
             }
-            if let Err(code) = self.submit(session, &s, &setup, &out, false) {
+            if let Err(code) = self.submit(session, &s, &setup, &out, false, false) {
                 self.reply(session, usbip::ret_submit(s.seqnum, code, 0, &[]));
             }
-        } else if let Err(code) = self.submit(session, &s, &s.setup, &out, false) {
+        } else if let Err(code) = self.submit(session, &s, &s.setup, &out, false, false) {
             self.reply(session, usbip::ret_submit(s.seqnum, code, 0, &[]));
         }
     }
@@ -709,9 +743,15 @@ impl UsbIp {
         setup: &[u8; 8],
         out: &[u8],
         park: bool,
+        resume: bool,
     ) -> Result<(), i32> {
         let address = s.address();
         let mut st = self.state.lock().unwrap();
+        // A kept-back URB of a session that just ended: nothing may be
+        // claimed for it while `end_session` gives the interfaces back.
+        if st.session != session {
+            return Err(status::ESHUTDOWN);
+        }
         let Some(dev) = st.dev.as_ref() else {
             return Err(status::ENODEV);
         };
@@ -765,13 +805,32 @@ impl UsbIp {
                 (out.len().max(1), out.len())
             }
         };
-        // Wait for room; a lone URB larger than the limit goes alone.
-        let (g, _) = self.wait_for(st, Duration::from_secs(30), |st| {
-            st.session != session
-                || st.inflight_bytes == 0
-                || st.inflight_bytes + size <= MAX_INFLIGHT_BYTES
-        });
-        st = g;
+        if s.ep != 0 && s.dir_in {
+            // An IN URB is kept back when there is no room, or when an
+            // earlier one for its endpoint is: the endpoint's URBs keep
+            // their order. A lone URB larger than the limit goes alone.
+            let behind = !resume && st.deferred.iter().any(|d| d.submit.address() == address);
+            let used = st.in_bytes();
+            if behind || (used != 0 && used + size > MAX_IN_BYTES) {
+                let d = Deferred {
+                    session,
+                    submit: s.clone(),
+                };
+                if resume {
+                    st.deferred.push_front(d);
+                } else {
+                    st.deferred.push_back(d);
+                }
+                return Ok(());
+            }
+        } else {
+            // Wait for room; a lone URB larger than the limit goes alone.
+            let (g, _) = self.wait_for(st, Duration::from_secs(30), |st| {
+                let used = st.inflight_bytes - st.in_bytes();
+                st.session != session || used == 0 || used + size <= MAX_OTHER_BYTES
+            });
+            st = g;
+        }
         if st.session != session {
             return Err(status::ESHUTDOWN);
         }
@@ -844,8 +903,49 @@ impl UsbIp {
         Ok(())
     }
 
+    /// Submits the IN URBs kept back for room, oldest first, as long as
+    /// there is room; one of an ended session is dropped.
+    fn submit_deferred(&self) {
+        loop {
+            let d = {
+                let mut st = self.state.lock().unwrap();
+                let session = st.session;
+                st.deferred.retain(|d| d.session == session);
+                match st.deferred.pop_front() {
+                    Some(d) => d,
+                    None => return,
+                }
+            };
+            let s = d.submit;
+            if let Err(code) = self.submit(d.session, &s, &s.setup, &[], false, true) {
+                self.reply(d.session, usbip::ret_submit(s.seqnum, code, 0, &[]));
+            }
+            let st = self.state.lock().unwrap();
+            if st
+                .deferred
+                .front()
+                .is_some_and(|f| f.submit.seqnum == s.seqnum)
+            {
+                // Kept back again: no room yet.
+                return;
+            }
+        }
+    }
+
     fn unlink(&self, session: u32, seqnum: u32, victim: u32) {
         let mut st = self.state.lock().unwrap();
+        if let Some(i) = st
+            .deferred
+            .iter()
+            .position(|d| d.session == session && d.submit.seqnum == victim)
+        {
+            // Never submitted: answered as cancelled, without a reply of its own.
+            st.deferred.remove(i);
+            st.replies
+                .push_back(usbip::ret_unlink(seqnum, status::ECONNRESET));
+            self.cv.notify_all();
+            return;
+        }
         let found = st
             .inflight
             .iter_mut()
