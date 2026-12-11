@@ -24,11 +24,9 @@ LEFT = {
     # bottom, under the connector: port A's 5 V switch, between the connector's holes
     "U5": (3.0, 8.35, 0, B), "R12": (6.4, 6.85, 0, B), "R14": (6.4, 7.85, 0, B), "R16": (6.4, 8.85, 0, B), "C14": (6.4, 9.85, 0, B),
     "C15": (3.0, 10.75, 0, B), "C16": (3.4, 5.75, 0, B),
-    # bottom: BOOT button, clear of the connector's shell tabs and the corner's hole
-    "SW1": (8.4, 17.4, 0, B),
     # mounting holes, 2 mm in from the side, in the corners that have room: the two in
-    # the antenna strip (H1, H2) and the one below the BOOT button. The UART header fills
-    # the fourth corner.
+    # the antenna strip (H1, H2) and the lower left one. The UART header fills the fourth
+    # corner.
     "H1": (2.0, -2.6, 0, T), "H3": (2.0, 19.8, 0, T),
 }
 # parts anchored to the right end (x measured as on a 36 mm board)
@@ -48,7 +46,10 @@ RIGHT = {
 # parts that stay with the module, in the middle
 MID = {
     "U1": (18.0, 5.3, 0, T),
-    "D1": (11.0, 17.5, 0, T), "R24": (14.0, 17.5, 0, T),
+    # top, under the module: the BOOT button left of the VREF switch's peg holes (over
+    # them its body would sit on the pegs), the LED and its resistor right of them
+    "SW1": (12.25, 18.7, 0, T),
+    "D1": (24.6, 17.0, 0, T), "R24": (24.6, 18.6, 0, T),
     # bottom, first row: the 3.3 V regulator by the module's supply pin (pin 3, top of
     # its left side), then the part that picks the 5 V input between the two ports, the
     # module's reset parts, a test pad

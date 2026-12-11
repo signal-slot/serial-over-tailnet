@@ -191,7 +191,8 @@ def main():
     # Labels: the UART header's pins on the bottom, under its holes (the header's body is
     # on the top). The VREF switch's two positions, larger, on both sides at the knob's two
     # ends: the knob sits toward the voltage it selects (pin 3, 1.8 V, on the left as seen
-    # from the top; pin 1, 3.3 V, on the right).
+    # from the top; pin 1, 3.3 V, on the right). On the top they sit side by side above
+    # the switch's peg holes, between the BOOT button and the LED.
     header = placed("J3")
     switch = placed("SW2")
     left = header[0] - 5.08          # the header's pin 1 is its right-hand hole
@@ -199,7 +200,7 @@ def main():
     below = header[1] + 2.3
     labels = [("G", left, below, pcbnew.B_SilkS, SILK_TEXT), ("TX", left + 2.54, below, pcbnew.B_SilkS, SILK_TEXT),
               ("RX", left + 5.08, below, pcbnew.B_SilkS, SILK_TEXT),
-              ("1V8", switch[0] - 3.7, 19.6, pcbnew.F_SilkS, big), ("3V3", switch[0] + 3.7, 19.6, pcbnew.F_SilkS, big),
+              ("1V8", switch[0] - 1.9, 18.0, pcbnew.F_SilkS, big), ("3V3", switch[0] + 1.9, 18.0, pcbnew.F_SilkS, big),
               ("1V8", switch[0] - 2.6, 16.5, pcbnew.B_SilkS, big), ("3V3", switch[0] + 2.6, 16.5, pcbnew.B_SilkS, big)]
     for text, x, y, layer, size in labels:
         label = pcbnew.PCB_TEXT(board)

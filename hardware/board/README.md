@@ -25,16 +25,17 @@ comes from and adds mounting holes; it has not been made yet.*
 - A 2.54 mm right-angle pin header (on the top, in the corner beside port B, pins out of
   the long edge) for a target's UART: G, TX, RX. TX and RX go through two SN74LVC1T45 level translators
   whose target side is supplied by VREF, which the slide switch in the middle of the same edge sets
-  to 3.3 V or 1.8 V (an AP2112K-1.8). `1V8` and `3V3` are printed on both sides of the
-  board at the switch's two ends; the knob selects the voltage on its side. Consoles of
+  to 3.3 V or 1.8 V (an AP2112K-1.8). `1V8` and `3V3` are printed at the switch's two
+  ends on the bottom and side by side above it on the top; the knob selects the voltage on
+  its side. Consoles of
   single-board computers are one or the other. 330 Ω in series keeps a TX-to-TX miswire
   harmless. The module measures VREF on IO1, so `status` shows the switch's position too.
 - Three M2 mounting holes, not plated: the two upper corners and the lower left one (the
   UART header fills the fourth corner). The upper two are in the bare strip under the
   antenna; the module's keep-out is cut back around them only. They take plastic
   screws (a metal one detunes the antenna a little).
-- USB ESD protection (USBLC6-2SC6) on both ports, a BOOT button, a red LED, test pads for
-  the module's UART0, EN, 5 V, 3.3 V and ground.
+- A BOOT button and a red LED on the top, under the module. USB ESD protection
+  (USBLC6-2SC6) on both ports, test pads for the module's UART0, EN, 5 V, 3.3 V and ground.
 - The module's antenna sits over a 5 mm strip of bare board, without copper on any layer;
   the copper starts 0.3 mm below the antenna area. Espressif prefers the antenna beyond
   the board edge; the range with this arrangement is to be measured.

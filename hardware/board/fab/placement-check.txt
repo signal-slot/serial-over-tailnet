@@ -60,9 +60,9 @@ C11   bottom rot  90.0  0.060
 C10   bottom rot 180.0  0.060
 C1    bottom rot 180.0  0.060
 U7    bottom rot  90.0  0.040
-D1    top    rot   0.0  0.038
+D1    top    rot   0.0  0.037
 U1    top    rot   0.0  0.025
-SW1   bottom rot   0.0  0.025
+SW1   top    rot   0.0  0.025
 U12   top    rot 270.0  0.012
 U11   top    rot 270.0  0.011
 J3    top    rot 180.0  0.000

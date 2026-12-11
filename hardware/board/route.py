@@ -228,9 +228,38 @@ def stitch(board):
 
 
 ISLAND_GRID = 0.1       # mm between the via positions tried around a lonely piece
-ISLAND_REACH = 2.5      # mm around where KiCad's check points that positions are tried
-ISLAND_CLEARANCE = 0.12  # mm from a via to copper of another net (the rule is 0.1)
+ISLAND_REACH = 2.5      # mm around each pad of the piece (and where the check points) that positions are tried
+ISLAND_CLEARANCE = 0.13  # mm from a via to copper of another net (the net classes ask 0.127)
 ISLAND_ROUNDS = 12
+
+
+def island_of(board, conn, item, code):
+    """The ground piece `item` belongs to: its tracks, its pads and the polygons of
+    the ground fills that are part of it, per layer."""
+    members = list(conn.GetConnectedItems(item)) + [item]
+    tracks = [m for m in members if m.GetClass() == "PCB_TRACK"]
+    pads = [m for m in members if m.GetClass() == "PCB_PAD" or m.GetClass() == "PAD"]
+    touch = pcbnew.FromMM(0.02)
+    polys = {}
+    seen = set()
+    for z in members:
+        if z.GetClass() != "ZONE" or z.GetNetCode() != code:
+            continue
+        layer = z.GetLayer()
+        filled = z.GetFilledPolysList(layer)
+        on_layer = [m for m in pads + tracks if m.IsOnLayer(layer)]
+        for k in range(filled.OutlineCount()):
+            outline = filled.COutline(k)
+            if (layer, k, z.m_Uuid.AsString()) in seen:
+                continue
+            if any(m.GetEffectiveShape(layer).Collide(outline, touch) for m in on_layer):
+                seen.add((layer, k, z.m_Uuid.AsString()))
+                poly = pcbnew.SHAPE_POLY_SET()
+                poly.AddOutline(outline)
+                for h in range(filled.HoleCount(k)):
+                    poly.AddHole(filled.CHole(k, h))
+                polys.setdefault(layer, []).append(poly)
+    return tracks, pads, polys
 
 
 def join_islands(board):
@@ -238,11 +267,13 @@ def join_islands(board):
 
     The router reaches some ground pads with a short track meant to join the ground
     fill, and the fills, which keep their distance from every other net, do not always
-    reach it; a fill can also be cut into a piece that holds no stitching via. For each
-    ground item KiCad's check names as unconnected, a via goes at the nearest point that
-    touches the item, lies in the ground fill of another layer and clears every other
-    net on all four layers. Repeats until the check is quiet or nothing more fits.
-    Returns the number of vias added.
+    reach it; a fill can also be cut into a piece that holds no stitching via. KiCad's
+    check names one item of each such piece; the whole piece (its tracks, pads and fill
+    polygons) is taken from the board's connectivity, and a via goes at the point
+    nearest to where the check points, or to one of the piece's pads, that touches the
+    piece, lies in ground fill of another layer that is not part of the piece, and
+    clears every other net on all four layers. Repeats until the check is quiet or
+    nothing more fits. Returns the number of vias added.
     """
     ground = board.FindNet("GND")
     code = ground.GetNetCode()
@@ -252,6 +283,8 @@ def join_islands(board):
     clearance = pcbnew.FromMM(ISLAND_CLEARANCE)
     grid = pcbnew.FromMM(ISLAND_GRID)
     steps = int(ISLAND_REACH / ISLAND_GRID)
+    spots = sorted((dx * dx + dy * dy, dx, dy) for dx in range(-steps, steps + 1)
+                   for dy in range(-steps, steps + 1))
     added = 0
     tried = set()
     for _ in range(ISLAND_ROUNDS):
@@ -261,24 +294,15 @@ def join_islands(board):
         for v in json.load(open(report)).get("unconnected_items", []):
             for item in v["items"]:
                 named[item["uuid"]] = pcbnew.VECTOR2I(pcbnew.FromMM(item["pos"]["x"]), pcbnew.FromMM(item["pos"]["y"]))
-        fills = [z for z in board.Zones() if not z.GetIsRuleArea() and z.GetNetCode() == code]
-        # the check names one item of each piece, sometimes a pad: take the ground
-        # tracks that pass through the named places too
-        items = []
-        for t in board.GetTracks():
-            if t.GetNetCode() != code or t.Type() == pcbnew.PCB_VIA_T:
-                continue
-            if t.m_Uuid.AsString() in named:
-                items.append(t)
-                continue
-            for place in list(named.values()):
-                if t.HitTest(place, radius // 2):
-                    named[t.m_Uuid.AsString()] = place
-                    items.append(t)
-                    break
-        items += [z for z in fills if z.m_Uuid.AsString() in named]
-        items = [i for i in items if i.m_Uuid.AsString() not in tried]
-        if not items:
+        board.BuildConnectivity()
+        conn = board.GetConnectivity()
+        everything = [t for t in board.GetTracks() if t.GetNetCode() == code]
+        everything += [p for fp in board.GetFootprints() for p in fp.Pads() if p.GetNetCode() == code]
+        everything += [z for z in board.Zones() if not z.GetIsRuleArea() and z.GetNetCode() == code]
+        fills = [z for z in everything if z.GetClass() == "ZONE"]
+        starts = [(i, named[i.m_Uuid.AsString()]) for i in everything
+                  if i.m_Uuid.AsString() in named and i.m_Uuid.AsString() not in tried]
+        if not starts:
             break
         others = [t for t in board.GetTracks() if t.GetNetCode() != code]
         others += [p for fp in board.GetFootprints() for p in fp.Pads() if p.GetNetCode() != code]
@@ -295,41 +319,63 @@ def join_islands(board):
             return not any(item.IsOnLayer(layer) and item.GetEffectiveShape(layer).Collide(via, clearance)
                            for layer in layers for item in others)
 
-        def in_fill(p, skip=None):
-            return any(z is not skip and z.HitTestFilledArea(z.GetLayer(), p, 0) for z in fills)
-
         progress = False
-        for item in items:
-            tried.add(item.m_Uuid.AsString())
-            centre = named[item.m_Uuid.AsString()]
-            is_zone = isinstance(item, pcbnew.ZONE)
-            spots = sorted(((dx * dx + dy * dy, dx, dy) for dx in range(-steps, steps + 1)
-                            for dy in range(-steps, steps + 1)))
-            for _, dx, dy in spots:
-                p = pcbnew.VECTOR2I(centre.x + dx * grid, centre.y + dy * grid)
-                if is_zone:
-                    touches = item.HitTestFilledArea(item.GetLayer(), p, 0)
-                else:
-                    touches = item.HitTest(p, radius // 2)
-                if touches and in_fill(p, item if is_zone else None) and clear(p):
-                    via = pcbnew.PCB_VIA(board)
-                    via.SetPosition(p)
-                    via.SetViaType(pcbnew.VIATYPE_THROUGH)
-                    via.SetWidth(pcbnew.F_Cu, pcbnew.FromMM(0.5))
-                    via.SetDrill(pcbnew.FromMM(0.3))
-                    via.SetLayerPair(pcbnew.F_Cu, pcbnew.B_Cu)
-                    via.SetNet(ground)
-                    board.Add(via)
-                    vias.append(p)
-                    added += 1
-                    progress = True
+        done = set()
+        for start, centre in starts:
+            tried.add(start.m_Uuid.AsString())
+            if start.m_Uuid.AsString() in done:
+                continue
+            if start.GetClass() == "ZONE":
+                # a whole zone named: its own polygons are not known apart, try at the place
+                tracks, pads, polys = [], [], {start.GetLayer(): []}
+                zone_touch = start
+            else:
+                tracks, pads, polys = island_of(board, conn, start, code)
+                zone_touch = None
+            for m in tracks + pads:
+                done.add(m.m_Uuid.AsString())
+
+            def touches(p):
+                if zone_touch is not None:
+                    return zone_touch.HitTestFilledArea(zone_touch.GetLayer(), p, 0)
+                if any(t.Type() != pcbnew.PCB_VIA_T and t.HitTest(p, radius // 2) for t in tracks):
+                    return True
+                return any(poly.Contains(p) for ps in polys.values() for poly in ps)
+
+            def main_fill(p):
+                for z in fills:
+                    layer = z.GetLayer()
+                    if z is zone_touch or not z.HitTestFilledArea(layer, p, 0):
+                        continue
+                    if not any(poly.Contains(p) for poly in polys.get(layer, [])):
+                        return True
+                return False
+
+            centres = [centre] + [pad.GetPosition() for pad in pads]
+            placed = False
+            for c in centres:
+                for _, dx, dy in spots:
+                    p = pcbnew.VECTOR2I(c.x + dx * grid, c.y + dy * grid)
+                    if touches(p) and main_fill(p) and clear(p):
+                        via = pcbnew.PCB_VIA(board)
+                        via.SetPosition(p)
+                        via.SetViaType(pcbnew.VIATYPE_THROUGH)
+                        via.SetWidth(pcbnew.F_Cu, pcbnew.FromMM(0.5))
+                        via.SetDrill(pcbnew.FromMM(0.3))
+                        via.SetLayerPair(pcbnew.F_Cu, pcbnew.B_Cu)
+                        via.SetNet(ground)
+                        board.Add(via)
+                        vias.append(p)
+                        added += 1
+                        progress = placed = True
+                        break
+                if placed:
                     break
         if not progress:
             break
         pcbnew.ZONE_FILLER(board).Fill(board.Zones())
         gen_pcb.save(board, BOARD)
     return added
-
 
 
 if __name__ == "__main__":
