@@ -408,6 +408,12 @@ ok
 ボードが再起動すると USB ホストがハブをリセットし、ハブは設定し直されるまで全ポートの電源を切る。
 そのため、ファームウェアの更新も含め、ボードの再起動のたびにハブ上の全ボードも再起動する。
 このモードではハブの先の機器には給電するだけで、シリアルの中継も USB/IP もしない。
+ESP32-S3 の USB ホストには、RSH-A10 の 3 つのハブチップのほかに、機器 2 台分の余裕しかない（ホストのチャネルは 8 本で、ESP-IDF は機器 1 台に 1 本、ハブ 1 個に 2 本を使い続ける）。
+そこでボードは、機器が認識されたときに ID とシリアル番号を読み、すぐに手放す。
+手放したポートは無効になるが、電源は入ったままである。
+まだ読んでいない機器のあるポートは 1 つずつリセットし、順に認識させる。
+電源を入れ直した機器も読み直す。
+これには ESP-IDF のハブドライバの修正が必要で、`firmware/components/usb`（ESP-IDF の USB Host コンポーネント、Apache-2.0）に入っている。
 
 ### 給電と配線
 
@@ -506,3 +512,4 @@ Secure Boot と Flash 暗号化、OTA、Web 管理画面、複数同時接続、
 MIT。
 Tailscale と WireGuard のプロトコル部分は、プロトコルの仕様と Tailscale（BSD-3-Clause）、wireguard-go（MIT）のソースを元に書いた。
 USB シリアル変換チップのボーレート符号化は、FTDI のアプリケーションノート AN232B-05、Silicon Labs の AN571、Espressif の esp-usb VCP ドライバ（Apache-2.0）、FreeBSD の `uftdi` と `uchcom`（BSD-2-Clause）を元に書いた。
+`firmware/components/usb` は ESP-IDF の USB Host コンポーネント（Apache-2.0）に 1 か所だけ手を入れたもので、変更点はその README にある。

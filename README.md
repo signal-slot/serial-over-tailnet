@@ -350,6 +350,10 @@ Switching a port off cuts the power of a board fed from it at once, without a sh
 Devices that report the same serial number (several NanoKVMs report `0123456789ABCDEF`) cannot be told apart by it: the server refuses, and such a device is addressed by its port.
 When the board restarts, its USB host resets the hub, and the hub switches all its ports off until it is configured again: every board on the hub restarts with it, a firmware update included.
 The devices behind the hub are powered but not otherwise used; the board has no serial bridge or USB/IP in this mode.
+The ESP32-S3's USB host has room for only two devices next to the RSH-A10's three hub chips (8 host channels; ESP-IDF keeps one for each device and two for each hub).
+So the board reads each device's IDs and serial number when it is enumerated and then lets it go: the port is disabled and its power stays on.
+A port with a device it has not read yet is reset, one at a time, so that the device is enumerated in turn; a device switched off and on is read again.
+This needs a fix to ESP-IDF's hub driver, which is in `firmware/components/usb` (ESP-IDF's USB Host component, Apache-2.0).
 
 ### Power and wiring
 
@@ -438,3 +442,4 @@ Secure Boot and flash encryption, OTA, a web management UI, multiple simultaneou
 MIT.
 The Tailscale and WireGuard protocol code was written from the protocol descriptions and the Tailscale (BSD-3-Clause) and wireguard-go (MIT) sources.
 The USB-serial baud-rate encodings were written from FTDI's application note AN232B-05, Silicon Labs' AN571, Espressif's esp-usb VCP drivers (Apache-2.0) and FreeBSD's `uftdi` and `uchcom` drivers (BSD-2-Clause).
+`firmware/components/usb` is ESP-IDF's USB Host component (Apache-2.0) with one change, described in its README.

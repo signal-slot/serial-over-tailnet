@@ -9,8 +9,13 @@
 //! closes them. A device kept open after it is unplugged (or switched off)
 //! would hold its port: ESP-IDF frees a device, and recycles its port, only
 //! when every client has closed it.
+//!
+//! `hub-ident` reads who is on each port and has ESP-IDF let go of it
+//! (`adapter_core::hubpower::Identities`): the USB host has channels for
+//! only two devices besides the RSH-A10's three hub chips. A port whose
+//! device was never read is reset, one at a time, to have it enumerated.
 
-use adapter_core::hubpower::{self, Command, Hub};
+use adapter_core::hubpower::{self, Command, Hub, Identities, Identity, PortSeen};
 use adapter_core::mcp::{self, PortState, Ports, SerialMemory};
 use anyhow::{anyhow, Result};
 use esp_idf_svc::sys::{self, usb};
@@ -35,6 +40,8 @@ const MCP_WORKERS: usize = 3;
 /// Connections waiting beyond this are turned away.
 const MCP_QUEUE_MAX: usize = 8;
 const MCP_READ_TIMEOUT: Duration = Duration::from_secs(10);
+/// How often `hub-ident` looks at the bus.
+const IDENTIFY_EVERY: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy)]
 struct ClientHandle(usb::usb_host_client_handle_t);
@@ -52,6 +59,9 @@ struct Server {
     mcp_queue: Mutex<VecDeque<TcpStream>>,
     /// The port each USB serial number was last seen on.
     memory: Mutex<SerialMemory>,
+    /// Who is on each port, read before the device was let go.
+    ids: Mutex<Identities>,
+    started: Instant,
     /// Held for each scan of the bus and what is done with it: commands
     /// come from several clients at once.
     usb: Mutex<()>,
@@ -108,6 +118,8 @@ pub fn start(node: Node, port: u16) -> Result<HubPowerHandle> {
         cv: Condvar::new(),
         mcp_queue: Mutex::new(VecDeque::new()),
         memory: Mutex::new(SerialMemory::default()),
+        ids: Mutex::new(Identities::default()),
+        started: Instant::now(),
         usb: Mutex::new(()),
         port,
     }));
@@ -142,6 +154,30 @@ pub fn start(node: Node, port: u16) -> Result<HubPowerHandle> {
             };
         }),
     )?;
+    // Letting devices go works inside ESP-IDF's hub driver. Should it bring
+    // the board down, the restart resets the hub and cuts every port: after
+    // a crash it is left off, so that one cannot repeat at every start.
+    let reason = unsafe { sys::esp_reset_reason() };
+    let crashed = [
+        sys::esp_reset_reason_t_ESP_RST_PANIC,
+        sys::esp_reset_reason_t_ESP_RST_INT_WDT,
+        sys::esp_reset_reason_t_ESP_RST_TASK_WDT,
+        sys::esp_reset_reason_t_ESP_RST_WDT,
+    ]
+    .contains(&reason);
+    if crashed {
+        warn!("hubpower: started after a crash: devices are not read and let go until the next restart");
+    } else {
+        tailnet::esp::spawn_thread(
+            "hub-ident",
+            8 * 1024,
+            true,
+            Box::new(move || loop {
+                server.identify();
+                std::thread::sleep(IDENTIFY_EVERY);
+            }),
+        )?;
+    }
     let node_mcp = node.clone();
     tailnet::esp::spawn_thread(
         "hubpower",
@@ -371,6 +407,84 @@ impl Server {
         bus
     }
 
+    /// Reads the devices ESP-IDF has enumerated and lets them go, and resets
+    /// one port whose device has not been read when none is enumerated.
+    fn identify(&self) {
+        let _usb = self.usb.lock().unwrap();
+        let bus = self.scan();
+        let mut seen = Vec::new();
+        let mut release = Vec::new();
+        let mut busy = false;
+        for p in hubpower::ports(&bus.hubs) {
+            let hub = bus.devs[bus.hub_devs[p.hub]].handle;
+            let Some(status) = self
+                .control(hub, hubpower::port_status_request(p.number), 4)
+                .ok()
+                .filter(|s| s.len() >= 4)
+                .map(|s| u16::from_le_bytes([s[0], s[1]]))
+            else {
+                continue;
+            };
+            let connected = status & hubpower::PORT_CONNECTION != 0;
+            let enabled = status & hubpower::PORT_ENABLE != 0;
+            let dev = bus
+                .devs
+                .iter()
+                .find(|d| d.parent == hub && d.parent_port == p.number && !d.hub);
+            if let Some(d) = dev {
+                busy = true;
+                if connected && enabled {
+                    let id = Identity {
+                        vid: d.vid,
+                        pid: d.pid,
+                        serial: d.serial.clone(),
+                    };
+                    let mut ids = self.ids.lock().unwrap();
+                    if ids.get(&p.path) != Some(&id) {
+                        info!(
+                            "hubpower: port {}: {:04x}:{:04x} {}",
+                            p.path,
+                            id.vid,
+                            id.pid,
+                            id.serial.as_deref().unwrap_or("(no serial number)")
+                        );
+                    }
+                    ids.read(&p.path, id);
+                    release.push((hub, p.number));
+                }
+            }
+            seen.push((p.path, connected, enabled, hub, p.number));
+        }
+        let ports: Vec<PortSeen> = seen
+            .iter()
+            .map(|(path, connected, enabled, _, _)| PortSeen {
+                path,
+                connected: *connected,
+                enabled: *enabled,
+            })
+            .collect();
+        if !release.is_empty() {
+            // Closed first: ESP-IDF frees a device only when no client has
+            // it open, and the port's handling stalls if the port is
+            // disabled before the device is freed.
+            drop(bus);
+            for (hub, port) in release {
+                crate::usb_host::release_port(hub, port);
+            }
+            return;
+        }
+        let now = self.started.elapsed().as_millis() as u64;
+        let reset = self.ids.lock().unwrap().next_reset(&ports, busy, now);
+        let Some(path) = reset else { return };
+        let Some((_, _, _, hub, number)) = seen.iter().find(|s| s.0 == path) else {
+            return;
+        };
+        match self.control(*hub, hubpower::port_reset_request(*number), 0) {
+            Ok(_) => info!("hubpower: port {path}: reset, to read its device"),
+            Err(e) => warn!("hubpower: port {path}: reset: {e:#}"),
+        }
+    }
+
     /// Every port as the hub reports it now.
     fn port_states(&self) -> Vec<PortState> {
         let _usb = self.usb.lock().unwrap();
@@ -397,20 +511,30 @@ impl Server {
                 .iter()
                 .find(|d| d.parent == hub && d.parent_port == p.number)
                 .filter(|_| connected);
-            let device = dev
-                .map(|d| {
-                    if d.hub {
-                        "hub".to_string()
-                    } else {
-                        format!("{:04x}:{:04x}", d.vid, d.pid)
-                    }
+            // A device let go of is known from when it was read.
+            let id = dev
+                .filter(|d| !d.hub)
+                .map(|d| Identity {
+                    vid: d.vid,
+                    pid: d.pid,
+                    serial: d.serial.clone(),
                 })
-                .or_else(|| connected.then(|| "connected".to_string()));
+                .or_else(|| {
+                    let ids = self.ids.lock().unwrap();
+                    ids.get(&p.path).filter(|_| connected).cloned()
+                });
+            let device = if dev.is_some_and(|d| d.hub) {
+                Some("hub".to_string())
+            } else if let Some(id) = &id {
+                Some(format!("{:04x}:{:04x}", id.vid, id.pid))
+            } else {
+                connected.then(|| "connected".to_string())
+            };
             out.push(PortState {
                 path: p.path,
                 power: status.map(|s| s & hubpower::PORT_POWER != 0),
                 device,
-                serial: dev.filter(|d| !d.hub).and_then(|d| d.serial.clone()),
+                serial: id.and_then(|id| id.serial),
             });
         }
         self.memory.lock().unwrap().update(&out);

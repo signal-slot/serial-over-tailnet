@@ -8,7 +8,16 @@
 //! the hub on the adapter's USB port, `3.1` is port 1 of the hub on that
 //! hub's port 3. A hub made of several hub chips (the RSHTECH RSH-A10 is
 //! three) shows its downstream chips this way.
+//!
+//! The ESP32-S3's USB host has 8 channels, and ESP-IDF holds one for every
+//! device's control pipe and one more for every hub's interrupt pipe: with
+//! three hub chips only two other devices fit. The firmware does not need
+//! the devices themselves, only who they are, so it reads each one's
+//! identity and lets it go (the port is disabled, its power stays on), and
+//! a port whose device was never read is reset, one at a time, to have it
+//! enumerated ([`Identities`]).
 
+use alloc::collections::BTreeMap;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -172,14 +181,23 @@ fn walk(hubs: &[Hub], hub: usize, prefix: &str, out: &mut Vec<Port>, depth: usiz
 
 /// Port status bits of a USB 2.0 hub (`wPortStatus`, USB 2.0 table 11-21).
 pub const PORT_CONNECTION: u16 = 1 << 0;
+pub const PORT_ENABLE: u16 = 1 << 1;
 pub const PORT_POWER: u16 = 1 << 8;
 /// The `PORT_POWER` feature selector.
 pub const FEAT_PORT_POWER: u16 = 8;
+/// The `PORT_RESET` feature selector.
+pub const FEAT_PORT_RESET: u16 = 4;
 
 /// SetPortFeature or ClearPortFeature(PORT_POWER) for `port`.
 pub fn port_power_request(port: u8, on: bool) -> [u8; 8] {
     let request = if on { 3 } else { 1 };
     [0x23, request, FEAT_PORT_POWER as u8, 0, port, 0, 0, 0]
+}
+
+/// SetPortFeature(PORT_RESET) for `port`: the hub resets the device and
+/// enables the port, and the host enumerates what is there.
+pub fn port_reset_request(port: u8) -> [u8; 8] {
+    [0x23, 3, FEAT_PORT_RESET as u8, 0, port, 0, 0, 0]
 }
 
 /// GetPortStatus for `port`: 4 bytes come back, `wPortStatus` first.
@@ -204,6 +222,79 @@ pub fn status_line(path: &str, power: Option<bool>, device: Option<&str>) -> Str
     format!("{path:<5} {power:<3} {}", device.unwrap_or(""))
         .trim_end()
         .to_string()
+}
+
+/// Who a device is, as read while it was enumerated.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Identity {
+    pub vid: u16,
+    pub pid: u16,
+    pub serial: Option<String>,
+}
+
+/// The first reset of a port waits this long after it was seen unread; each
+/// one that brings nothing doubles it, up to `RESET_WAIT_MAX_MS`.
+pub const RESET_WAIT_FIRST_MS: u64 = 2_000;
+pub const RESET_WAIT_MAX_MS: u64 = 300_000;
+
+/// The devices read on each port, and when to reset a port whose device has
+/// not been read.
+#[derive(Default)]
+pub struct Identities {
+    known: BTreeMap<String, Identity>,
+    /// Unread ports: when the next reset may be sent, and the wait after it.
+    waiting: BTreeMap<String, (u64, u64)>,
+}
+
+/// A port as its hub reports it.
+pub struct PortSeen<'a> {
+    pub path: &'a str,
+    pub connected: bool,
+    pub enabled: bool,
+}
+
+impl Identities {
+    /// The device on `path` has been read.
+    pub fn read(&mut self, path: &str, id: Identity) {
+        self.waiting.remove(path);
+        self.known.insert(path.to_string(), id);
+    }
+
+    pub fn get(&self, path: &str) -> Option<&Identity> {
+        self.known.get(path)
+    }
+
+    /// Takes the hub's view of every port at `now_ms`: a port without a
+    /// connection forgets its device. Returns the port to reset, if any:
+    /// one that is connected, disabled (so the host holds no device on it),
+    /// not read yet and due. `busy` (a device is enumerated and not yet let
+    /// go) holds every reset back, as the channels may be in use.
+    pub fn next_reset(&mut self, ports: &[PortSeen], busy: bool, now_ms: u64) -> Option<String> {
+        for p in ports.iter().filter(|p| !p.connected) {
+            self.known.remove(p.path);
+            self.waiting.remove(p.path);
+        }
+        let mut due = None;
+        for p in ports {
+            if !p.connected || p.enabled || self.known.contains_key(p.path) {
+                continue;
+            }
+            let (at, _) = *self
+                .waiting
+                .entry(p.path.to_string())
+                .or_insert((now_ms + RESET_WAIT_FIRST_MS, RESET_WAIT_FIRST_MS));
+            if due.is_none() && !busy && now_ms >= at {
+                due = Some(p.path);
+            }
+        }
+        let path = due?;
+        let wait = self.waiting.get(path).map_or(RESET_WAIT_FIRST_MS, |w| w.1);
+        self.waiting.insert(
+            path.to_string(),
+            (now_ms + wait, (wait * 2).min(RESET_WAIT_MAX_MS)),
+        );
+        Some(path.to_string())
+    }
 }
 
 #[cfg(test)]
@@ -336,6 +427,7 @@ mod tests {
         assert_eq!(port_power_request(3, false), [0x23, 1, 8, 0, 3, 0, 0, 0]);
         assert_eq!(port_power_request(3, true), [0x23, 3, 8, 0, 3, 0, 0, 0]);
         assert_eq!(port_status_request(2), [0xa3, 0, 0, 0, 2, 0, 4, 0]);
+        assert_eq!(port_reset_request(4), [0x23, 3, 4, 0, 4, 0, 0, 0]);
         assert_eq!(hub_descriptor_request(9), [0xa0, 6, 0, 0x29, 0, 0, 9, 0]);
     }
 
@@ -351,5 +443,73 @@ mod tests {
             "2     on  connected"
         );
         assert_eq!(status_line("4", None, Some("hub")), "4     ?   hub");
+    }
+
+    #[test]
+    fn identities() {
+        let id = |s: &str| Identity {
+            vid: 0x1a86,
+            pid: 0x55d3,
+            serial: Some(s.to_string()),
+        };
+        let seen = |path, connected, enabled| PortSeen {
+            path,
+            connected,
+            enabled,
+        };
+        let mut ids = Identities::default();
+        // 4.1 read and let go (disabled); 4.2 never read; 4.3 empty.
+        ids.read("4.1", id("A"));
+        let ports = [
+            seen("4.1", true, false),
+            seen("4.2", true, false),
+            seen("4.3", false, false),
+        ];
+        assert_eq!(ids.next_reset(&ports, false, 0), None);
+        assert_eq!(ids.next_reset(&ports, false, 1_999), None);
+        // Due, but a device is still enumerated.
+        assert_eq!(ids.next_reset(&ports, true, 2_000), None);
+        assert_eq!(ids.next_reset(&ports, false, 2_000).as_deref(), Some("4.2"));
+        // Nothing came of it: the next try waits twice as long.
+        assert_eq!(ids.next_reset(&ports, false, 3_999), None);
+        assert_eq!(ids.next_reset(&ports, false, 4_000).as_deref(), Some("4.2"));
+        assert_eq!(ids.next_reset(&ports, false, 7_999), None);
+        assert_eq!(ids.next_reset(&ports, false, 8_000).as_deref(), Some("4.2"));
+        // Enabled: the host has it, no reset.
+        let enabled = [seen("4.2", true, true)];
+        assert_eq!(ids.next_reset(&enabled, false, 100_000), None);
+        ids.read("4.2", id("B"));
+        assert_eq!(ids.get("4.2"), Some(&id("B")));
+        // Unplugged (or switched off): forgotten, and waits from the start.
+        assert_eq!(
+            ids.next_reset(&[seen("4.1", false, false)], false, 9_000),
+            None
+        );
+        assert_eq!(ids.get("4.1"), None);
+        assert_eq!(
+            ids.next_reset(&[seen("4.1", true, false)], false, 9_000),
+            None
+        );
+        assert_eq!(
+            ids.next_reset(&[seen("4.1", true, false)], false, 11_000)
+                .as_deref(),
+            Some("4.1")
+        );
+        // The wait stops growing.
+        let mut ids = Identities::default();
+        let one = [seen("1", true, false)];
+        let mut now = 0;
+        let mut last = 0;
+        for _ in 0..20 {
+            while ids.next_reset(&one, false, now).is_none() {
+                now += 1_000;
+            }
+            last = now;
+        }
+        let mut gap = 0;
+        while ids.next_reset(&one, false, last + gap).is_none() {
+            gap += 1_000;
+        }
+        assert_eq!(gap, RESET_WAIT_MAX_MS);
     }
 }

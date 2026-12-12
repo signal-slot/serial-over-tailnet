@@ -1231,6 +1231,27 @@ const ENUM_RETRY_MAX: Duration = Duration::from_secs(60);
 /// How long the port stays off for it.
 const PORT_OFF_TIME: Duration = Duration::from_millis(500);
 
+extern "C" {
+    /// ESP-IDF's hub driver (`components/usb/hub.c`, not in its public
+    /// headers): disables a port of an external hub, which lets go of the
+    /// device on it and frees its pipes. The port's power stays on.
+    fn hub_port_disable(
+        parent_dev_hdl: usb::usb_device_handle_t,
+        parent_port_num: u8,
+    ) -> sys::esp_err_t;
+}
+
+/// Hub ports whose device is to be let go: the hub's device handle and the
+/// port. The hub driver's state may be touched only from the thread that
+/// runs the library, so `usb-events` does it.
+static RELEASE: Mutex<VecDeque<(usize, u8)>> = Mutex::new(VecDeque::new());
+
+/// Has ESP-IDF let go of the device on port `port` of hub `hub` (`usbdrv
+/// hub`, which only needs to know who each device is).
+pub fn release_port(hub: usb::usb_device_handle_t, port: u8) {
+    RELEASE.lock().unwrap().push_back((hub as usize, port));
+}
+
 /// Installs the USB host library and starts `usb-events`, which runs it.
 ///
 /// When enumeration fails, ESP-IDF 5.3 leaves the device connected to the
@@ -1260,6 +1281,14 @@ pub fn install_host() -> Result<()> {
                     usb::usb_host_lib_handle_events(sys::configTICK_RATE_HZ / 10, &mut flags);
                     if flags & usb::USB_HOST_LIB_EVENT_FLAGS_NO_CLIENTS != 0 {
                         usb::usb_host_device_free_all();
+                    }
+                }
+                loop {
+                    let next = RELEASE.lock().unwrap().pop_front();
+                    let Some((hub, port)) = next else { break };
+                    let rc = unsafe { hub_port_disable(hub as usb::usb_device_handle_t, port) };
+                    if rc != sys::ESP_OK {
+                        debug!("usb: hub port {port} not disabled (esp_err {rc})");
                     }
                 }
                 // The power comes back only after the library has handled
