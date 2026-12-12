@@ -30,6 +30,7 @@ Working end to end:
 - On the FT4232H, three ports claimed at once and a client on the fourth port refused.
 - Recovery after adapter reboot, Wi-Fi reconnection and USB replug.
 - With a YD-ESP32-S3 in USB/IP mode: the MCU-Link of an FRDM-MCXN947 attached on a Linux PC with `usbip attach`, probe-rs erasing the MCXN947, writing 712 KB to its flash and verifying it, and the board's console on the MCU-Link's serial port.
+- With a YD-ESP32-S3 in hub mode: the ten ports of an RSHTECH RSH-A10 found, a board on one of them power-cycled (it restarted) through the MCP server, by port and by its USB serial number, and two ports cycled at once.
 - With a YN038 in USB/IP mode: the USB Ethernet gadget (CDC NCM) of a Toradex Verdin iMX95 attached on a Linux PC, with ping and SSH to the iMX95 through it.
 
 Not yet:
@@ -242,6 +243,7 @@ The main commands are listed below; `help` prints the full list.
 | `port <n>`, `baud <rate>` | TCP port (default 35930; on the YD-ESP32-S3, USB interface n of the target is served on port+n) and baud rate of the target (default 115200). |
 | `usbdrv <auto\|cdc\|ftdi\|cp210x\|ch34x>` | YD-ESP32-S3 only: USB-serial bridge chip. The default detects it from VID and PID. |
 | `usbdrv usbip` | YD-ESP32-S3 only: export the whole USB device over USB/IP instead (see "USB/IP"). `usbdrv auto` goes back to the serial bridge. Takes effect after `reboot`. |
+| `usbdrv hub` | YD-ESP32-S3 only: switch the port power of a USB hub on the USB port instead (see "USB hub port power"). Takes effect after `reboot`. |
 | `status`, `reset`, `reboot` | Show status, erase configuration and keys, reboot. |
 
 On the XIAO the shell is always on the USB port, so any command, `setup` included, can be run at any time; the log goes to UART0 on pins D6 (TX) and D7 (RX) at 115200 bps.
@@ -316,6 +318,38 @@ The MCU-Link (firmware V3.128) announces 512 bytes, then runs each 64-byte USB p
 The board lowers the packet size in the probe's DAP_Info answer to the endpoint's, and says so in its log.
 
 If enumerating the device fails (this happens to a probe with its own power supply when the board restarts), the board powers its USB port off and on after 3 seconds and tries again.
+
+### USB hub port power
+
+With `usbdrv hub`, a YD-ESP32-S3 drives a USB hub on its USB port and switches the 5 V of the hub's ports on and off, so that the boards powered from them can be power-cycled from the tailnet.
+The hub must switch its ports one by one (per-port power switching; `uhubctl` on a PC lists it as `ppps`).
+Tested with the RSHTECH RSH-A10, a 10-port hub with its own power supply that is three hub chips inside.
+The hub's upstream port needs 5 V from the board, so bridge the `USB-OTG` pad.
+
+A port is named by its path, as Linux and `uhubctl` name it: `2` is port 2 of the hub on the board, `3.1` port 1 of the hub on that hub's port 3.
+On the RSH-A10 the ten sockets are `1`, `2`, `3.1` to `3.4` and `4.1` to `4.4` (`3` and `4` lead to the inner hubs).
+
+Two ways in:
+
+- An MCP server on TCP 80, made for agents. `http://<hostname>/mcp/<port>` offers `power_status`, `power_on`, `power_off` and `power_cycle` for that port alone. `http://<hostname>/mcp/serial/<serial number>` is the port the USB device with that serial number is plugged into, wherever that is, so the address stays right when a board moves to another socket; while the port is off and the device unseen, the port it was last seen on is used. `http://<hostname>/mcp` has the same tools with a `port` argument, and `list_ports`. A port with a hub behind it is not switched here: that would cut every port of the hub behind it. Several requests are served at once.
+- Lines over TCP on the configured port (35930 by default), for people: `nc <hostname> 35930`, then `status`, `on <port>...`, `off <port>...`, `cycle <port>... [Ns]` (off for N seconds, 2 by default) and `help`.
+
+```
+$ nc usb-power-01 35930
+status
+1     on  1a86:55d3 5D33038629
+2     on  3346:1009 0123456789ABCDEF
+3     on  hub
+3.1   on
+...
+cycle 2 5s
+ok
+```
+
+Switching a port off cuts the power of a board fed from it at once, without a shutdown; a board with its own supply only loses its USB connection.
+Devices that report the same serial number (several NanoKVMs report `0123456789ABCDEF`) cannot be told apart by it: the server refuses, and such a device is addressed by its port.
+When the board restarts, its USB host resets the hub, and the hub switches all its ports off until it is configured again: every board on the hub restarts with it, a firmware update included.
+The devices behind the hub are powered but not otherwise used; the board has no serial bridge or USB/IP in this mode.
 
 ### Power and wiring
 

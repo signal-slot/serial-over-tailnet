@@ -19,6 +19,8 @@
 mod app;
 mod board;
 mod bridge;
+#[cfg(not(board_xiao))]
+mod hubpower;
 #[cfg(any(feature = "board-adapter", board_xiao))]
 mod uart_link;
 // Not for a board without a USB host (the ESP32-C3 has no host controller).
@@ -28,7 +30,7 @@ mod usb_host;
 mod usbip;
 
 #[cfg(not(board_xiao))]
-use adapter_core::settings::USBIP;
+use adapter_core::settings::{HUB, USBIP};
 use anyhow::{Context, Result};
 use esp_idf_svc::eventloop::EspSystemEventLoop;
 #[cfg(not(feature = "board-xiao-c3"))]
@@ -190,8 +192,18 @@ fn main() -> Result<()> {
                 warn!("usb: host started twice");
             }
         }
+        // `usbdrv hub`: a USB hub's port power, switched at a client's
+        // command on `port`.
         #[cfg(not(board_xiao))]
-        if settings.usb_driver.as_deref() != Some(USBIP) {
+        if settings.usb_driver.as_deref() == Some(HUB) {
+            let node = platform.node().expect("node started in normal mode");
+            let h = hubpower::start(node, base_port).context("hub power")?;
+            if platform.app.usb.set(app::UsbRole::Hub(h)).is_err() {
+                warn!("usb: host started twice");
+            }
+        }
+        #[cfg(not(board_xiao))]
+        if !matches!(settings.usb_driver.as_deref(), Some(USBIP | HUB)) {
             let baud = settings.baud();
             let forced = settings
                 .usb_driver

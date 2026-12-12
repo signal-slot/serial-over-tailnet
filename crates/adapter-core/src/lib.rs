@@ -1,6 +1,7 @@
 //! Platform-independent logic for the adapter firmware, kept separate so it can
 //! be unit-tested on the host: the adapter's settings and their commands in
-//! the setup shell (the shell itself is tailnet-rs's), the line-setting
+//! the setup shell (the shell itself is tailnet-rs's), the port power
+//! commands of `usbdrv hub`, the line-setting
 //! encodings of USB-serial chips, the reading of USB descriptors and the
 //! Telnet/RFC 2217 state machine of the bridge.
 //!
@@ -12,6 +13,8 @@
 
 extern crate alloc;
 
+pub mod hubpower;
+pub mod mcp;
 pub mod rfc2217;
 pub mod settings;
 pub mod usbdesc;

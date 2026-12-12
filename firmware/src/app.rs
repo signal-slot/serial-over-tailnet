@@ -2,6 +2,8 @@
 //! (`port`, `baud`, `usbdrv`) and its lines of `status`.
 
 #[cfg(not(board_xiao))]
+use crate::hubpower::HubPowerHandle;
+#[cfg(not(board_xiao))]
 use crate::usb_host::UsbHost;
 #[cfg(not(board_xiao))]
 use crate::usbip::UsbIpHandle;
@@ -13,11 +15,13 @@ use tailnet::esp::{App, EspPlatform};
 use tailnet::node::Store;
 
 /// What the USB host port does: bridge the device's serial interfaces, or
-/// export the whole device over USB/IP (`usbdrv usbip`).
+/// export the whole device over USB/IP (`usbdrv usbip`), or switch a hub's
+/// port power (`usbdrv hub`).
 #[cfg(not(board_xiao))]
 pub enum UsbRole {
     Serial(UsbHost),
     UsbIp(UsbIpHandle),
+    Hub(HubPowerHandle),
 }
 
 pub struct Adapter {
@@ -65,6 +69,9 @@ impl App for Adapter {
                 format!("{} ({})", h.describe(), crate::usb_host::root_port_state())
             }
             Some(UsbRole::UsbIp(h)) => {
+                format!("{} ({})", h.describe(), crate::usb_host::root_port_state())
+            }
+            Some(UsbRole::Hub(h)) => {
                 format!("{} ({})", h.describe(), crate::usb_host::root_port_state())
             }
             None if _platform.setup_mode => "device mode (setup console)".into(),

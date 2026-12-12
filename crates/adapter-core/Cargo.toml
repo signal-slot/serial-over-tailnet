@@ -6,3 +6,4 @@ license.workspace = true
 description = "Platform-independent pieces of the USB serial console adapter: the interactive setup shell"
 
 [dependencies]
+serde_json = { version = "1", default-features = false, features = ["alloc"] }

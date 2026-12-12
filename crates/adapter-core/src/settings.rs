@@ -13,6 +13,9 @@ pub const DEFAULT_BAUD: u32 = 115_200;
 /// `usbdrv` value that exports the whole USB device over USB/IP (TCP 3240)
 /// instead of bridging its serial interfaces.
 pub const USBIP: &str = "usbip";
+/// `usbdrv` value that switches the port power of a USB hub on the USB port
+/// at a client's command (`hubpower`) instead of bridging a device.
+pub const HUB: &str = "hub";
 
 /// Where the settings are kept in the device's store.
 pub const K_PORT: &str = "tcp_port";
@@ -27,7 +30,8 @@ pub const HELP: &[&str] = &[
     "port <n>           first TCP port (default 35930); USB interface n is served on port+n",
     "baud <rate>        USB serial baud rate (default 115200)",
     "usbdrv <name>      force the USB serial driver (auto/cdc/ftdi/cp210x/ch34x),",
-    "                   or usbip: export the whole device over USB/IP (port 3240)",
+    "                   or usbip: export the whole device over USB/IP (port 3240),",
+    "                   or hub: switch the power of a USB hub's ports (commands on port)",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -38,7 +42,7 @@ pub struct Settings {
     pub tcp_port: Option<u16>,
     pub baud_rate: Option<u32>,
     /// Forced USB serial driver name (`cdc`, `ftdi`, `cp210x`, `ch34x`), or
-    /// [`USBIP`]; `None` auto-detects from the device's vendor and product
+    /// [`USBIP`] or [`HUB`]; `None` auto-detects from the device's vendor and product
     /// ID.
     pub usb_driver: Option<String>,
 }
@@ -89,11 +93,11 @@ impl Settings {
                     self.usb_driver = None;
                     Ok(())
                 }
-                Some(d @ ("cdc" | "ftdi" | "cp210x" | "ch34x" | USBIP)) => {
+                Some(d @ ("cdc" | "ftdi" | "cp210x" | "ch34x" | USBIP | HUB)) => {
                     self.usb_driver = Some(d.to_string());
                     Ok(())
                 }
-                _ => Err("usage: usbdrv <auto|cdc|ftdi|cp210x|ch34x|usbip>".into()),
+                _ => Err("usage: usbdrv <auto|cdc|ftdi|cp210x|ch34x|usbip|hub>".into()),
             },
             "baud" => match args.first().and_then(|b| b.parse::<u32>().ok()) {
                 Some(b) if b != 0 => {
@@ -141,7 +145,7 @@ mod tests {
         assert_eq!(
             s.command("usbdrv", &["nope"]),
             Some(Err(
-                "usage: usbdrv <auto|cdc|ftdi|cp210x|ch34x|usbip>".into()
+                "usage: usbdrv <auto|cdc|ftdi|cp210x|ch34x|usbip|hub>".into()
             ))
         );
         assert_eq!(s.usb_driver.as_deref(), Some(USBIP));
