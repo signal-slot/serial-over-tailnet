@@ -18,6 +18,10 @@ use alloc::vec::Vec;
 
 pub const CLASS_CDC: u8 = 0x02;
 pub const SUBCLASS_ACM: u8 = 0x02;
+/// The protocol RNDIS (Microsoft's USB Ethernet) gives its control interface,
+/// which otherwise looks like a CDC ACM one (class 02, subclass 02). Linux's
+/// USB gadgets offer it, e.g. a LicheeRV Nano with Sipeed's image.
+pub const PROTOCOL_RNDIS: u8 = 0xff;
 pub const CLASS_CDC_DATA: u8 = 0x0a;
 pub const CLASS_VENDOR: u8 = 0xff;
 
@@ -31,6 +35,7 @@ pub struct Interface {
     pub number: u8,
     pub class: u8,
     pub subclass: u8,
+    pub protocol: u8,
     pub bulk_in: bool,
     pub bulk_out: bool,
 }
@@ -60,6 +65,7 @@ pub fn interfaces(config: &[u8]) -> Vec<Interface> {
                         number: d[2],
                         class: d[5],
                         subclass: d[6],
+                        protocol: d[7],
                         bulk_in: false,
                         bulk_out: false,
                     });
@@ -93,7 +99,7 @@ pub fn serial_interfaces(config: &[u8], vendor_serial: bool) -> Vec<u8> {
     interfaces(config)
         .into_iter()
         .filter(|i| match i.class {
-            CLASS_CDC => i.subclass == SUBCLASS_ACM,
+            CLASS_CDC => i.subclass == SUBCLASS_ACM && i.protocol != PROTOCOL_RNDIS,
             CLASS_VENDOR => vendor_serial && i.bulk_in && i.bulk_out,
             _ => false,
         })
@@ -217,7 +223,11 @@ mod tests {
     }
 
     fn interface(number: u8, alt: u8, class: u8, subclass: u8) -> Vec<u8> {
-        vec![9, DESC_INTERFACE, number, alt, 0, class, subclass, 0, 0]
+        interface_p(number, alt, class, subclass, 0)
+    }
+
+    fn interface_p(n: u8, alt: u8, class: u8, subclass: u8, proto: u8) -> Vec<u8> {
+        vec![9, DESC_INTERFACE, n, alt, 0, class, subclass, proto, 0]
     }
 
     fn endpoint(address: u8, xfer: u8) -> Vec<u8> {
@@ -293,6 +303,38 @@ mod tests {
         ]
         .concat()]);
         assert_eq!(serial_interfaces(&c, true), vec![0]);
+    }
+
+    #[test]
+    fn rndis_and_ncm_are_not_ports_but_acm_beside_them_is() {
+        // A LicheeRV Nano with Sipeed's USB networking (359f:2120): RNDIS on
+        // interfaces 0 and 1, NCM on 2 and 3. Its RNDIS control interface
+        // is class 02 subclass 02 like ACM, with protocol ff; taking it for
+        // a port made every session fail with ESP_ERR_NOT_FOUND.
+        let rndis = [
+            interface_p(0, 0, CLASS_CDC, SUBCLASS_ACM, PROTOCOL_RNDIS),
+            cdc_functional(),
+            endpoint(0x81, 3),
+            interface(1, 0, CLASS_CDC_DATA, 0),
+            endpoint(0x82, XFER_BULK),
+            endpoint(0x01, XFER_BULK),
+        ]
+        .concat();
+        let ncm = [
+            interface(2, 0, CLASS_CDC, 0x0d),
+            cdc_functional(),
+            endpoint(0x83, 3),
+            interface_p(3, 0, CLASS_CDC_DATA, 0, 1),
+            interface_p(3, 1, CLASS_CDC_DATA, 0, 1),
+            endpoint(0x84, XFER_BULK),
+            endpoint(0x02, XFER_BULK),
+        ]
+        .concat();
+        let c = config(&[rndis.clone(), ncm.clone()]);
+        assert_eq!(serial_interfaces(&c, false), Vec::<u8>::new());
+        // With the image's serial console (usb.GS0) the ACM function is a port.
+        let c = config(&[cdc_function(0, 0x85, 0x86, 0x03), rndis, ncm]);
+        assert_eq!(serial_interfaces(&c, false), vec![0]);
     }
 
     #[test]
