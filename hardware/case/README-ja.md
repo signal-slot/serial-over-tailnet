@@ -7,9 +7,11 @@ VCC-GND Studio の YD-ESP32-S3（`YD-ESP32-23 2022-v1.3`）を収める、上が
 | --- | --- | --- |
 | `yd-esp32-s3-case.stl` | ピンヘッダなし | 32.3 × 8.1 × 65.6 mm |
 | `yd-esp32-s3-case-headers.stl` | ピンヘッダ付き、長いピンが裏面 | 32.3 × 17.0 × 65.6 mm |
+| `yn038-case.stl` | YN038、ピンヘッダなし | 32.3 × 8.1 × 71.1 mm |
 
-どちらも立てた向きにしてあり、そのまま印刷できる。
+どれも立てた向きにしてあり、そのまま印刷できる。
 サポートは要らない。
+YN038 は YD-ESP32-S3 と配置もポートの位置も同じで（native が `USB`、CH340C が `COM`）、基板が 5.5 mm 長い（`board="yn038"`）。
 
 - `case.scad`: OpenSCAD のソースで、寸法はすべて先頭のパラメータにある。
 
@@ -39,5 +41,6 @@ PLA か PETG、積層 0.2 mm、壁 3 周で印刷する。
 ```bash
 openscad -o yd-esp32-s3-case.stl case.scad
 openscad -D headers=true -o yd-esp32-s3-case-headers.stl case.scad
+openscad -D 'board="yn038"' -o yn038-case.stl case.scad
 openscad -D 'part="assembly"' case.scad   # 基板を入れた状態のプレビュー
 ```

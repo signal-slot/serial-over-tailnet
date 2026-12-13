@@ -16,15 +16,18 @@
 //
 // openscad -o yd-esp32-s3-case.stl case.scad
 // openscad -D headers=true -o yd-esp32-s3-case-headers.stl case.scad
+// openscad -D 'board="yn038"' -o yn038-case.stl case.scad
 
 part = "case"; // "case", "assembly"
 headers = false;
+board = "yd";       // "yd", or "yn038": the same layout, 5.5 mm longer
+extra_l = board == "yn038" ? 5.5 : 0;
 
 /* [Board] */
 pcb_w = 27.94;
-pcb_l = 57.15;
+pcb_l = 57.15 + extra_l;
 pcb_t = 1.6;
-ant_l = 63.39;      // USB-C edge to the tip of the module antenna overhang
+ant_l = 63.39 + extra_l;  // USB-C edge to the tip of the module antenna overhang
 comp_h = 3.4;       // tallest part above the PCB (USB-C 3.26, module 3.1)
 
 /* [Pin headers] */
@@ -101,7 +104,7 @@ module board() {
         for (i = [0 : 21]) color("gold")
             translate([x - 0.32, 1.91 + 2.54 * i + 0.2 - 0.32, z_pcb - pin_below]) cube([0.64, 0.64, pin_below + pcb_t + 1.4]);
     }
-    color("silver") box([4.9, 37.9, z_top], [23.1, ant_l + 0.2, z_top + 3.1]);
+    color("silver") box([4.9, 37.9 + extra_l, z_top], [23.1, ant_l + 0.2, z_top + 3.1]);
     for (x = usb_x) color("silver") box([x - usb_w / 2, 0.2, z_top], [x + usb_w / 2, 7.5, z_top + 3.26]);
 }
 

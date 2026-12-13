@@ -7,8 +7,10 @@ The board slides in from the top, USB-C end up, and stops with the receptacles f
 | --- | --- | --- |
 | `yd-esp32-s3-case.stl` | no pin headers | 32.3 × 8.1 × 65.6 mm |
 | `yd-esp32-s3-case-headers.stl` | pin headers, long pins on the back | 32.3 × 17.0 × 65.6 mm |
+| `yn038-case.stl` | YN038, no pin headers | 32.3 × 8.1 × 71.1 mm |
 
-Both are ready to print standing upright, with no supports.
+All are ready to print standing upright, with no supports.
+The YN038 has the same layout as the YD-ESP32-S3 with its ports in the same places (native `USB`, CH340C `COM`), on a PCB 5.5 mm longer (`board="yn038"`).
 
 - `case.scad`: OpenSCAD source; every dimension is a parameter at the top.
 
@@ -35,5 +37,6 @@ Keep metal (and metallic filament) away from the antenna end, which is the botto
 ```bash
 openscad -o yd-esp32-s3-case.stl case.scad
 openscad -D headers=true -o yd-esp32-s3-case-headers.stl case.scad
+openscad -D 'board="yn038"' -o yn038-case.stl case.scad
 openscad -D 'part="assembly"' case.scad   # preview with the board in place
 ```

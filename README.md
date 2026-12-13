@@ -81,7 +81,7 @@ tools/mkimage.sh n8r2 release
 | [tailnet-rs](https://github.com/signal-slot/tailnet-rs) (another repository) | What joins the tailnet, shared with other devices, as one crate, `tailnet`: the Tailscale node, the setup shell and the ESP32 platform under them (feature `esp`: Wi-Fi, NVS, TLS, the boot flow). The firmwares take it from crates.io. |
 | `crates/adapter-core` | The adapter's own logic without hardware, unit-tested on the host: its settings and their shell commands (`port`, `baud`, `usbdrv`), the line settings of USB serial chips, USB descriptors, USB/IP and the Telnet/RFC 2217 state machine of the bridge. |
 | `firmware` | ESP32-S3 and ESP32-C3 firmware (esp-idf-svc): setup console, UART bridge (XIAO ESP32S3 and ESP32C3), USB host (YD-ESP32-S3: CDC-ACM, FTDI, CP210x, CH34x), Wi-Fi, Tailscale node, TCP bridge. |
-| `hardware/case` | 3D-printed case for the YD-ESP32-S3: OpenSCAD source and ready-to-print STLs, with and without pin headers ([README](hardware/case/README.md)). |
+| `hardware/case` | 3D-printed case for the YD-ESP32-S3 and the YN038: OpenSCAD source and ready-to-print STLs (YD-ESP32-S3 with and without pin headers, YN038) ([README](hardware/case/README.md)). |
 | `hardware/xiao-carrier` | Carrier board for the XIAO ESP32S3 with level translation and a 4-pin header; designed, not made ([README](hardware/xiao-carrier/README.md)). |
 | `hardware/board` | Our own adapter board around the ESP32-S3-MINI-1; ordered, not yet verified ([README](hardware/board/README.md)). |
 
