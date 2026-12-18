@@ -282,6 +282,7 @@ A peer that stops responding is dropped after 120 seconds and the next connectio
 
 The first byte the client sends decides what the session is.
 A client that opens with Telnet negotiation (IAC, 0xFF), as pyserial's `rfc2217://` and esptool do, gets an RFC 2217 session: it can set the baud rate, data bits, parity and stop bits, drive DTR and RTS, hold a break and purge the receive buffer, and every setting is answered with the value in force, so a refused one is visible to the client.
+DTR and RTS are set one request at a time, and each waits for its answer, a round trip over the tailnet. esptool's reset goes from DTR off and RTS on to DTR on and RTS off, and an ESP32's auto-reset circuit releases EN with IO0 high whenever both are equal; so a DTR-on that would assert both is answered at once but put on the line together with the next change (or alone after a second), and esptool's default reset reaches download mode.
 The settings last until the client disconnects; the next session starts again from the adapter's `baud` and 8N1 with DTR and RTS asserted.
 Flow control is reported as none, and modem-state and line-state notifications are not sent.
 Anything else is a raw session: bytes flow unchanged in both directions, there is no protocol on top, and the baud rate is the adapter's setting.

@@ -104,6 +104,84 @@ pub enum Command {
     Purge(Purge),
 }
 
+/// DTR and RTS as a client sets them, one SET-CONTROL at a time, turned
+/// into the states the bridge puts on the serial port.
+///
+/// An ESP32's auto-reset circuit (RTS to EN, DTR to IO0 through two
+/// transistors) releases EN with IO0 high whenever DTR and RTS are equal.
+/// esptool's reset goes from DTR off, RTS on (EN low) to DTR on, RTS off
+/// (IO0 low, EN released) with two requests; set one by one, the line
+/// passes through DTR on, RTS on in between. Next to a USB port that
+/// lasts microseconds; over the network it lasts until the next request
+/// arrives, one round trip, and the chip boots from flash instead of
+/// entering its download mode. So a DTR-on that would make both lines
+/// asserted out of "DTR off, RTS on" is held back (and answered as set)
+/// and goes onto the line together with the next change of either line,
+/// or alone after [`ModemLines::HOLD_MS`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ModemLines {
+    /// DTR and RTS on the line.
+    line: (bool, bool),
+    /// When a DTR-on was held back.
+    held_since: Option<u64>,
+}
+
+impl ModemLines {
+    /// How long a held DTR-on waits for the next request: longer than a
+    /// round trip over a relayed connection.
+    pub const HOLD_MS: u64 = 1000;
+
+    /// The lines as the bridge opened the port.
+    pub fn new(dtr: bool, rts: bool) -> ModemLines {
+        ModemLines {
+            line: (dtr, rts),
+            held_since: None,
+        }
+    }
+
+    /// The state (DTR, RTS) to set for a [`Command::Dtr`] or
+    /// [`Command::Rts`] at `now_ms`, or `None` while it is held back (or for
+    /// any other command). Report the outcome with [`ModemLines::set`].
+    pub fn request(&mut self, command: Command, now_ms: u64) -> Option<(bool, bool)> {
+        let (line_dtr, line_rts) = self.line;
+        let (mut dtr, mut rts) = (line_dtr || self.held_since.is_some(), line_rts);
+        match command {
+            Command::Dtr(on) => dtr = on,
+            Command::Rts(on) => rts = on,
+            _ => return None,
+        }
+        if command == Command::Dtr(true) && !line_dtr && line_rts {
+            self.held_since.get_or_insert(now_ms);
+            return None;
+        }
+        self.held_since = None;
+        Some((dtr, rts))
+    }
+
+    /// A held DTR-on whose partner did not come within
+    /// [`ModemLines::HOLD_MS`]: the state to set now.
+    pub fn due(&mut self, now_ms: u64) -> Option<(bool, bool)> {
+        let since = self.held_since?;
+        if now_ms.saturating_sub(since) < Self::HOLD_MS {
+            return None;
+        }
+        self.held_since = None;
+        Some((true, self.line.1))
+    }
+
+    /// The bridge set `state` on the port (`ok`), or failed to.
+    pub fn set(&mut self, state: (bool, bool), ok: bool) {
+        if ok {
+            self.line = state;
+        }
+    }
+
+    /// DTR and RTS on the line.
+    pub fn line(&self) -> (bool, bool) {
+        self.line
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Undecided,
@@ -946,5 +1024,82 @@ mod tests {
         assert!(h.feed(&[IAC, SB, 24, 1, IAC, SE]).is_empty());
         assert!(h.commands.is_empty());
         assert!(h.to_serial.is_empty());
+    }
+
+    /// Runs requests through `ModemLines` as the bridge does, every one
+    /// set successfully, and returns the states put on the line.
+    fn line_states(m: &mut ModemLines, requests: &[(u64, Command)]) -> Vec<(bool, bool)> {
+        let mut states = Vec::new();
+        for &(at, command) in requests {
+            if let Some(state) = m.due(at) {
+                m.set(state, true);
+                states.push(state);
+            }
+            if let Some(state) = m.request(command, at) {
+                m.set(state, true);
+                states.push(state);
+            }
+        }
+        states
+    }
+
+    #[test]
+    fn esptool_reset_never_passes_both_lines_asserted() {
+        // esptool's ClassicReset, one request per round trip of 80 ms.
+        let mut m = ModemLines::new(true, true);
+        let states = line_states(
+            &mut m,
+            &[
+                (0, Command::Dtr(false)),
+                (80, Command::Rts(true)),
+                (260, Command::Dtr(true)),
+                (340, Command::Rts(false)),
+                (470, Command::Dtr(false)),
+            ],
+        );
+        // EN low (DTR off, RTS on), then straight to IO0 low with EN
+        // released, then IO0 released.
+        assert_eq!(
+            states,
+            [(false, true), (false, true), (true, false), (false, false)]
+        );
+        assert_eq!(m.line(), (false, false));
+        assert_eq!(m.due(10_000), None);
+    }
+
+    #[test]
+    fn a_held_dtr_goes_on_alone_after_the_hold() {
+        let mut m = ModemLines::new(false, true);
+        assert_eq!(m.request(Command::Dtr(true), 100), None);
+        assert_eq!(m.due(100 + ModemLines::HOLD_MS - 1), None);
+        assert_eq!(m.due(100 + ModemLines::HOLD_MS), Some((true, true)));
+        m.set((true, true), true);
+        assert_eq!(m.due(100_000), None);
+        // With both lines asserted, a DTR change is set at once.
+        assert_eq!(m.request(Command::Dtr(false), 2000), Some((false, true)));
+    }
+
+    #[test]
+    fn a_held_dtr_is_dropped_by_dtr_off_and_kept_by_rts() {
+        let mut m = ModemLines::new(false, true);
+        assert_eq!(m.request(Command::Dtr(true), 0), None);
+        assert_eq!(m.request(Command::Dtr(false), 10), Some((false, true)));
+        assert_eq!(m.due(5000), None);
+        assert_eq!(m.request(Command::Dtr(true), 20), None);
+        assert_eq!(m.request(Command::Rts(true), 30), Some((true, true)));
+        // Other commands are not the lines'.
+        assert_eq!(m.request(Command::Break(true), 40), None);
+    }
+
+    #[test]
+    fn other_line_changes_are_set_at_once() {
+        // pyserial's open: DTR, then RTS, from both off.
+        let mut m = ModemLines::new(false, false);
+        assert_eq!(m.request(Command::Dtr(true), 0), Some((true, false)));
+        m.set((true, false), true);
+        assert_eq!(m.request(Command::Rts(true), 1), Some((true, true)));
+        // A refused change leaves the line as it was.
+        m.set((true, true), false);
+        assert_eq!(m.line(), (true, false));
     }
 }

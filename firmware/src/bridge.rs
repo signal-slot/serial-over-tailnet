@@ -19,13 +19,13 @@
 
 #[cfg(usb_host)]
 use crate::usb_host::UsbSerial;
-use adapter_core::rfc2217::{Command, Purge, Session};
+use adapter_core::rfc2217::{Command, ModemLines, Purge, Session};
 use adapter_core::usbserial::LineSettings;
 use anyhow::Result;
 use log::{info, warn};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tailnet::netstack::TcpStream;
 use tailnet::node::Node;
 
@@ -233,7 +233,17 @@ fn serve<S: Serial>(serial: &S, conn: TcpStream, port: u16, rx_slot: &Mutex<Opti
     let mut to_client = Vec::with_capacity(64);
     let mut commands = Vec::new();
     let mut dropped_warned = false;
+    // DTR and RTS go onto the line through `lines`, which keeps esptool's
+    // reset from passing through both asserted (see `ModemLines`).
+    let started = Instant::now();
+    let now_ms = || started.elapsed().as_millis() as u64;
+    let (dtr, rts) = serial.modem();
+    let mut lines = ModemLines::new(dtr, rts);
     loop {
+        if let Some(state) = lines.due(now_ms()) {
+            let ok = set_lines(serial, state, peer, port);
+            lines.set(state, ok);
+        }
         match conn.read(&mut buf, Duration::from_millis(100)) {
             Ok(0) => break,
             Ok(n) => {
@@ -250,7 +260,23 @@ fn serve<S: Serial>(serial: &S, conn: TcpStream, port: u16, rx_slot: &Mutex<Opti
                     }
                 }
                 for &command in &commands {
-                    let applied = apply(serial, command, peer, port);
+                    let applied = match command {
+                        Command::Dtr(_) | Command::Rts(_) => {
+                            match lines.request(command, now_ms()) {
+                                Some(state) => {
+                                    let ok = set_lines(serial, state, peer, port);
+                                    lines.set(state, ok);
+                                    ok
+                                }
+                                // Answered as set: it goes on with the next change.
+                                None => {
+                                    info!("bridge: {peer} on {port}: {command:?} held back");
+                                    true
+                                }
+                            }
+                        }
+                        _ => apply(serial, command, peer, port),
+                    };
                     session
                         .lock()
                         .unwrap()
@@ -287,8 +313,28 @@ fn serve<S: Serial>(serial: &S, conn: TcpStream, port: u16, rx_slot: &Mutex<Opti
     info!("bridge: client {peer} on {port} disconnected");
 }
 
+/// Puts DTR and RTS on the serial port together; `false` when it refused.
+fn set_lines<S: Serial>(
+    serial: &S,
+    (dtr, rts): (bool, bool),
+    peer: std::net::SocketAddr,
+    port: u16,
+) -> bool {
+    match serial.set_modem(dtr, rts) {
+        Ok(()) => {
+            info!("bridge: {peer} on {port}: DTR {dtr}, RTS {rts}");
+            true
+        }
+        Err(e) => {
+            warn!("bridge: {peer} on {port}: DTR {dtr}, RTS {rts} refused: {e}");
+            false
+        }
+    }
+}
+
 /// Applies one RFC 2217 request to the serial port; `false` when the port
-/// refused it, which the client is then told.
+/// refused it, which the client is then told. DTR and RTS go through
+/// `set_lines` instead.
 fn apply<S: Serial>(serial: &S, command: Command, peer: std::net::SocketAddr, port: u16) -> bool {
     let result = match command {
         Command::Baud(baud) => {
