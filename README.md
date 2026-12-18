@@ -55,6 +55,7 @@ The ESP32-C3 has none; its image is built with smaller stacks and buffers (featu
 | `n16r8` | YN038 with an ESP32-S3-WROOM-1-N16R8 module | 16 MB | 8 MB octal | supported (USB host tried with a Verdin iMX95; serial bridge not yet tried) |
 | `n8r2` | YD-ESP32-S3 with an N8R2 module | 8 MB | 2 MB quad | supported |
 | `n8r8` | YD-ESP32-S3 with an N8R8 module | 8 MB | 8 MB octal | built |
+| `rt1170-reset` | the RT1170 reset board of [usb-imx-rt1170-evk-reset](https://github.com/signal-slot/usb-imx-rt1170-evk-reset) (buttons only, see "Buttons") | 4 MB | 2 MB quad | built, not yet run; not on the installer |
 | | modules without PSRAM (N4, N8, N16) | | none | not supported |
 
 To build an image locally, point esp-idf-sys at its defaults file and pass its name to the image script.
@@ -79,7 +80,7 @@ tools/mkimage.sh n8r2 release
 | Path | Role |
 | --- | --- |
 | [tailnet-rs](https://github.com/signal-slot/tailnet-rs) (another repository) | What joins the tailnet, shared with other devices, as one crate, `tailnet`: the Tailscale node, the setup shell and the ESP32 platform under them (feature `esp`: Wi-Fi, NVS, TLS, the boot flow). The firmwares take it from crates.io. |
-| `crates/adapter-core` | The adapter's own logic without hardware, unit-tested on the host: its settings and their shell commands (`port`, `baud`, `usbdrv`), the line settings of USB serial chips, USB descriptors, USB/IP and the Telnet/RFC 2217 state machine of the bridge. |
+| `crates/adapter-core` | The adapter's own logic without hardware, unit-tested on the host: its settings and their shell commands (`port`, `baud`, `usbdrv`, `contacts`), the button protocol, the line settings of USB serial chips, USB descriptors, USB/IP and the Telnet/RFC 2217 state machine of the bridge. |
 | `firmware` | ESP32-S3 and ESP32-C3 firmware (esp-idf-svc): setup console, UART bridge (XIAO ESP32S3 and ESP32C3), USB host (YD-ESP32-S3: CDC-ACM, FTDI, CP210x, CH34x), Wi-Fi, Tailscale node, TCP bridge. |
 | `hardware/case` | 3D-printed case for the YD-ESP32-S3 and the YN038: OpenSCAD source and ready-to-print STLs (YD-ESP32-S3 with and without pin headers, YN038) ([README](hardware/case/README.md)). |
 | `hardware/xiao-carrier` | Carrier board for the XIAO ESP32S3 with level translation and a 4-pin header; designed, not made ([README](hardware/xiao-carrier/README.md)). |
@@ -244,6 +245,7 @@ The main commands are listed below; `help` prints the full list.
 | `usbdrv <auto\|cdc\|ftdi\|cp210x\|ch34x>` | YD-ESP32-S3 only: USB-serial bridge chip. The default detects it from VID and PID. |
 | `usbdrv usbip` | YD-ESP32-S3 only: export the whole USB device over USB/IP instead (see "USB/IP"). `usbdrv auto` goes back to the serial bridge. Takes effect after `reboot`. |
 | `usbdrv hub` | YD-ESP32-S3 only: switch the port power of a USB hub on the USB port instead (see "USB hub port power"). Takes effect after `reboot`. |
+| `contacts <name>=<pin>,...` | Photo relays to the target's buttons, up to four (see "Buttons"). `contacts default` goes back to the board's own (none, except on the RT1170 reset board). Takes effect after `reboot`. |
 | `status`, `reset`, `reboot` | Show status, erase configuration and keys, reboot. |
 
 On the XIAO the shell is always on the USB port, so any command, `setup` included, can be run at any time; the log goes to UART0 on pins D6 (TX) and D7 (RX) at 115200 bps.
@@ -354,6 +356,45 @@ The ESP32-S3's USB host has room for only two devices next to the RSH-A10's thre
 So the board reads each device's IDs and serial number when it is enumerated and then lets it go: the port is disabled and its power stays on.
 A port with a device it has not read yet is reset, one at a time, so that the device is enumerated in turn; a device switched off and on is read again.
 This needs a fix to ESP-IDF's hub driver, which is in `firmware/components/usb` (ESP-IDF's USB Host component, Apache-2.0).
+
+### Buttons
+
+Every board can also press the target's buttons, such as its reset or recovery button: a pin drives the LED of a photo relay (a TLP241A, through a resistor), whose output connects the button's signal to GND.
+A pin driven high closes the contact; the two sides stay isolated.
+Name the contacts and their pins with `contacts reset=d7,recovery=d8` (the first is the one `RESET`, `ON` and `OFF` act on), then `reboot`.
+The pins are driven low (open) from boot on, in setup mode too.
+
+| Board | Pins for contacts |
+| --- | --- |
+| XIAO ESP32S3 | `d0` to `d5`, `d7` and `d8` (D6 is the log; D9 and D10 are the bridged UART). A contact on `d7` takes UART0's RX, and the shell on UART0 is left out. |
+| XIAO ESP32C3 | `d0` to `d5` and `d7` |
+| YD-ESP32-S3, YN038 | `io1` to `io18`, `io21`, `io38` to `io42` and `io47` (the GPIO numbers) |
+| RT1170 reset board | `k1` (relay K1 on IO33 to J1 pin 15, nSRST); `reset=k1` without a setting |
+| adapter board | `tx`, the UART header's TX (through its level translator and 330 ohm; the header is then not bridged). RX is an input and cannot drive. TX is pulled high while the chip resets and boots, so the contact closes for about a second then. |
+
+The [usb-imx-rt1170-evk-reset](https://github.com/signal-slot/usb-imx-rt1170-evk-reset) dongle (relay on D7 through 1 kohm) takes a XIAO ESP32S3 in place of its XIAO RP2040, with `contacts reset=d7`.
+Its RT1170 reset board (an ESP32-S3-MINI-1-N4R2 that plugs into the MIMXRT1170-EVKB's J1) runs the `rt1170-reset` image: it only presses buttons, its USB-C port is the console, and its red LED blinks slowly in setup mode, fast until the node is on the tailnet, and stays on after that.
+It keeps the settings of button-over-tailnet, the firmware it ran before, so no new setup is needed.
+
+In normal mode TCP port 35939 takes one command per line, case ignored, with one line in answer:
+
+| Command | Answer | What |
+| --- | --- | --- |
+| `PING` | `PONG` | |
+| `RESET [<ms>]` | `OK RESET <ms>` | Closes the first contact for `<ms>` (default 100, 10 to 1000). |
+| `ON`, `OFF` | `OK ON`, `OK OFF` | Keeps the first contact closed, or open. |
+| `PRESS <name> [<ms>]` | `OK PRESS <name> <ms>` | Closes that contact for `<ms>` (default 100, 10 to 10000). |
+| `HOLD <name>`, `RELEASE <name>` | `OK HOLD <name>`, `OK RELEASE <name>` | Keeps that contact closed, or open. |
+| `LIST` | `OK reset=off recovery=on` | The contacts and their state. |
+
+`PING`, `RESET`, `ON` and `OFF` are the protocol of the usb-imx-rt1170-evk-reset dongle, so its `rt1170-cli --host <hostname>` works as it is.
+A contact closed with `ON` or `HOLD` stays closed when the client leaves.
+One client at a time; the next waits until it leaves, and a client that sends nothing for 30 s is dropped.
+
+```bash
+echo RESET | nc -q 1 target-console 35939
+printf 'HOLD recovery\nPRESS reset\nRELEASE recovery\n' | nc -q 1 target-console 35939
+```
 
 ### Power and wiring
 

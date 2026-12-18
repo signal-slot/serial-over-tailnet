@@ -17,7 +17,7 @@
 //! The channel is anything that implements [`Serial`]: an interface of the
 //! USB device, or the adapter board's UART header (`uart_link`).
 
-#[cfg(not(board_xiao))]
+#[cfg(usb_host)]
 use crate::usb_host::UsbSerial;
 use adapter_core::rfc2217::{Command, Purge, Session};
 use adapter_core::usbserial::LineSettings;
@@ -35,7 +35,7 @@ pub enum OpenError {
     /// Nothing is attached (or the device has no such interface); the
     /// channel opens by itself once a device with the interface arrives.
     /// Never for a UART, which is always there.
-    #[cfg_attr(board_xiao, allow(dead_code))]
+    #[cfg_attr(not(usb_host), allow(dead_code))]
     NoDevice,
     /// The interface is there but cannot be opened now, most often because
     /// the host controller has no free pipe.
@@ -68,7 +68,7 @@ pub trait Serial: Clone + Send + Sync + 'static {
     fn write(&self, data: &[u8]) -> Result<()>;
 }
 
-#[cfg(not(board_xiao))]
+#[cfg(usb_host)]
 impl Serial for UsbSerial {
     fn open(&self) -> std::result::Result<(), OpenError> {
         UsbSerial::open(self)

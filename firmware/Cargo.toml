@@ -35,6 +35,12 @@ board-xiao-s3 = []
 # XIAO ESP32S3: no USB host, a 3.3 V UART is bridged. Build for the target
 # riscv32imc-esp-espidf with MCU=esp32c3 and variants/xiao-c3.defaults.
 board-xiao-c3 = ["tailnet/small-ram"]
+# The RT1170 reset board of usb-imx-rt1170-evk-reset (its hardware/board:
+# ESP32-S3-MINI-1-N4R2, one photo relay on IO33 to the MIMXRT1170-EVKB's
+# nSRST, a red LED on IO34). Its USB-C port is the console: no USB host, no
+# UART; it presses the target's reset button (`contact`). Build with
+# variants/rt1170-reset.defaults.
+board-rt1170-reset = []
 
 [dependencies]
 esp-idf-svc = { version = "0.53", features = ["std", "alloc", "binstart", "critical-section"] }

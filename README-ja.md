@@ -57,6 +57,7 @@ ESP32-C3 には PSRAM がない。
 | `n16r8` | YN038（モジュール ESP32-S3-WROOM-1-N16R8） | 16 MB | 8 MB Octal | 対応（USB ホストは Verdin iMX95 で確認、シリアルの中継は未確認） |
 | `n8r2` | YD-ESP32-S3（モジュール N8R2） | 8 MB | 2 MB Quad | 対応 |
 | `n8r8` | YD-ESP32-S3（モジュール N8R8） | 8 MB | 8 MB Octal | ビルドのみ |
+| `rt1170-reset` | [usb-imx-rt1170-evk-reset](https://github.com/signal-slot/usb-imx-rt1170-evk-reset) の RT1170 リセット基板（ボタン専用、「ボタン」を参照） | 4 MB | 2 MB Quad | ビルドのみ、まだ動かしていない。インストーラにはない |
 | | PSRAM のないモジュール（N4、N8、N16） | | なし | 非対応 |
 
 手元でイメージをビルドするには、esp-idf-sys にそのイメージの defaults ファイルを渡し、イメージ作成スクリプトにも名前を渡す。
@@ -82,7 +83,7 @@ tools/mkimage.sh n8r2 release
 | パス | 役割 |
 | --- | --- |
 | [tailnet-rs](https://github.com/signal-slot/tailnet-rs)（別リポジトリ） | Tailnet に参加する部分。ほかの機器と共有する。crate `tailnet` 1 つで、Tailscale ノード、セットアップシェル、その下の ESP32 用の土台（feature `esp`。Wi-Fi、NVS、TLS、起動の流れ）を持つ。ファームウェアは crates.io から取り込む。 |
-| `crates/adapter-core` | アダプタ固有のロジックのうちハードウェアに依らない部分。ホストで単体テストする。設定とそのシェルコマンド（`port`、`baud`、`usbdrv`）、USB シリアルチップの回線設定、USB ディスクリプタ、USB/IP、ブリッジの Telnet と RFC 2217 の状態機械。 |
+| `crates/adapter-core` | アダプタ固有のロジックのうちハードウェアに依らない部分。ホストで単体テストする。設定とそのシェルコマンド（`port`、`baud`、`usbdrv`、`contacts`）、ボタンのプロトコル、USB シリアルチップの回線設定、USB ディスクリプタ、USB/IP、ブリッジの Telnet と RFC 2217 の状態機械。 |
 | `firmware` | ESP32-S3 と ESP32-C3 のファームウェア（esp-idf-svc）。設定コンソール、UART の中継（XIAO ESP32S3 と ESP32C3）、USB ホスト（YD-ESP32-S3。CDC-ACM、FTDI、CP210x、CH34x）、Wi-Fi、Tailscale ノード、TCP ブリッジ。 |
 | `hardware/case` | YD-ESP32-S3 と YN038 用の 3D プリントケース。OpenSCAD のソースと、そのまま印刷できる STL（YD-ESP32-S3 はピンヘッダの有無の 2 種類、YN038 は 1 種類）がある（[README](hardware/case/README-ja.md)）。 |
 | `hardware/xiao-carrier` | XIAO ESP32S3 用のキャリア基板。レベル変換と 4 ピンのヘッダを持つ。設計済みで未製作（[README](hardware/xiao-carrier/README-ja.md)）。 |
@@ -286,6 +287,7 @@ auth key を使う場合は `authkey tskey-auth-...` を打ってから `login` 
 | `usbdrv <auto\|cdc\|ftdi\|cp210x\|ch34x>` | YD-ESP32-S3 のみ。USB シリアル変換チップの指定。既定は VID と PID による自動判別。 |
 | `usbdrv usbip` | YD-ESP32-S3 のみ。代わりに USB 機器全体を USB/IP で公開する（「USB/IP」を参照）。`usbdrv auto` でシリアルの中継に戻る。`reboot` の後に効く。 |
 | `usbdrv hub` | YD-ESP32-S3 のみ。代わりに USB ポートにつないだ USB ハブのポート電源を切り替える（「USB ハブのポート電源」を参照）。`reboot` の後に効く。 |
+| `contacts <名前>=<ピン>,...` | 対象のボタンにつなぐフォトリレー。4 つまで（「ボタン」を参照）。`contacts default` でボードの既定に戻る（RT1170 リセット基板のほかは、なし）。`reboot` の後に効く。 |
 | `status`、`reset`、`reboot` | 状態表示、設定と鍵の消去、再起動。 |
 
 XIAO では、シェルは常に USB ポートにある。
@@ -414,6 +416,53 @@ ESP32-S3 の USB ホストには、RSH-A10 の 3 つのハブチップのほか�
 まだ読んでいない機器のあるポートは 1 つずつリセットし、順に認識させる。
 電源を入れ直した機器も読み直す。
 これには ESP-IDF のハブドライバの修正が必要で、`firmware/components/usb`（ESP-IDF の USB Host コンポーネント、Apache-2.0）に入っている。
+
+### ボタン
+
+どのボードも、対象のリセットボタンやリカバリーボタンのようなボタンを押せる。
+ピンから抵抗を通してフォトリレー（TLP241A）の LED を駆動し、その出力でボタンの信号と GND をつなぐ。
+ピンを High にすると接点が閉じる。
+両側は電気的に絶縁される。
+`contacts reset=d7,recovery=d8` のように接点の名前とピンを決め、`reboot` する。
+最初の接点に `RESET`、`ON`、`OFF` が効く。
+接点のピンは、起動直後からセットアップモードでも Low（開）に保つ。
+
+| ボード | 接点に使えるピン |
+| --- | --- |
+| XIAO ESP32S3 | `d0`〜`d5`、`d7`、`d8`（D6 はログ、D9 と D10 は中継する UART）。`d7` に接点を置くと UART0 の RX を使うので、UART0 のシェルはなくなる。 |
+| XIAO ESP32C3 | `d0`〜`d5`、`d7` |
+| YD-ESP32-S3、YN038 | `io1`〜`io18`、`io21`、`io38`〜`io42`、`io47`（GPIO 番号） |
+| RT1170 リセット基板 | `k1`（リレー K1、IO33、J1 の 15 番 nSRST）。設定がなければ `reset=k1` |
+| アダプタ基板 | `tx`（UART ヘッダの TX、レベル変換と 330 Ω を通る）。このときヘッダの UART は中継しない。RX は入力なので駆動できない。TX はチップのリセット中と起動中に High に引かれるので、そのあいだ 1 秒ほど接点が閉じる。 |
+
+[usb-imx-rt1170-evk-reset](https://github.com/signal-slot/usb-imx-rt1170-evk-reset) のドングル（リレーは D7、1 kΩ）は、XIAO RP2040 を XIAO ESP32S3 に差し替え、`contacts reset=d7` とすればそのまま使える。
+同リポジトリの RT1170 リセット基板（ESP32-S3-MINI-1-N4R2 を載せ、MIMXRT1170-EVKB の J1 に直接挿す）には `rt1170-reset` のイメージを書く。
+この基板はボタンを押すだけで、USB-C ポートがコンソールになる。
+赤い LED は、セットアップモードでゆっくり点滅し、Tailnet につながるまで速く点滅し、つながると点灯する。
+前に動いていた button-over-tailnet の設定をそのまま使うので、設定し直す必要はない。
+
+通常モードでは TCP ポート 35939 が 1 行に 1 コマンドを受け付け、1 行で応答する。
+大文字と小文字は区別しない。
+
+| コマンド | 応答 | 内容 |
+| --- | --- | --- |
+| `PING` | `PONG` | 疎通確認。 |
+| `RESET [<ms>]` | `OK RESET <ms>` | 最初の接点を `<ms>` ミリ秒（既定 100、10〜1000）閉じる。 |
+| `ON`、`OFF` | `OK ON`、`OK OFF` | 最初の接点を閉じたまま、開いたままにする。 |
+| `PRESS <名前> [<ms>]` | `OK PRESS <名前> <ms>` | 指定した接点を `<ms>` ミリ秒（既定 100、10〜10000）閉じる。 |
+| `HOLD <名前>`、`RELEASE <名前>` | `OK HOLD <名前>`、`OK RELEASE <名前>` | 指定した接点を閉じたまま、開いたままにする。 |
+| `LIST` | `OK reset=off recovery=on` | 接点とその状態。 |
+
+`PING`、`RESET`、`ON`、`OFF` は usb-imx-rt1170-evk-reset のドングルと同じプロトコルである。
+そのため、ホスト CLI の `rt1170-cli --host <ホスト名>` がそのまま使える。
+`ON` や `HOLD` で閉じた接点は、接続を切っても閉じたままである。
+同時に使えるのは 1 接続で、次の接続は前の接続が切れるまで待つ。
+30 秒間コマンドを送らない接続は切る。
+
+```bash
+echo RESET | nc -q 1 target-console 35939
+printf 'HOLD recovery\nPRESS reset\nRELEASE recovery\n' | nc -q 1 target-console 35939
+```
 
 ### 給電と配線
 

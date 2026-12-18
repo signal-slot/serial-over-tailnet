@@ -17,19 +17,49 @@
 //! - the Seeed Studio XIAO ESP32S3 (feature `board-xiao-s3`): one USB-C port,
 //!   which powers the board and stays the console; nothing to drive. The
 //!   target is wired to a UART on two of its pins (`uart_link`).
+//! - the RT1170 reset board of usb-imx-rt1170-evk-reset (feature
+//!   `board-rt1170-reset`): an ESP32-S3-MINI-1-N4R2 on the MIMXRT1170-EVKB's
+//!   J1, whose USB-C port powers it and stays the console. Its one photo
+//!   relay, K1 on IO33, shorts J1 pin 15 (nSRST) to pin 16 (GND); a red LED
+//!   on IO34 shows the node's state (`led`).
+//!
+//! Which pins a contact can be on (`contact`) is at the end.
 
 #[cfg(feature = "board-adapter")]
 pub use adapter::{Board, Pins};
-#[cfg(not(any(feature = "board-adapter", board_xiao)))]
+#[cfg(not(any(feature = "board-adapter", board_xiao, feature = "board-rt1170-reset")))]
 pub use devkit::Board;
+#[cfg(feature = "board-rt1170-reset")]
+pub use rt1170_reset::Board;
 #[cfg(board_xiao)]
 pub use xiao::Board;
 
 #[cfg(any(
     all(feature = "board-adapter", board_xiao),
-    all(feature = "board-xiao-s3", feature = "board-xiao-c3")
+    all(feature = "board-xiao-s3", feature = "board-xiao-c3"),
+    all(
+        feature = "board-rt1170-reset",
+        any(feature = "board-adapter", board_xiao)
+    )
 ))]
-compile_error!("board-adapter, board-xiao-s3 and board-xiao-c3 are different boards: enable one");
+compile_error!(
+    "board-adapter, board-xiao-s3, board-xiao-c3 and board-rt1170-reset are different boards: enable one"
+);
+
+#[cfg(feature = "board-rt1170-reset")]
+mod rt1170_reset {
+    pub struct Board;
+
+    impl Board {
+        pub fn init(_setup_mode: bool) -> anyhow::Result<Board> {
+            Ok(Board)
+        }
+
+        pub fn describe(&self) -> String {
+            "RT1170 reset board: relay K1 on J1 nSRST".into()
+        }
+    }
+}
 
 #[cfg(board_xiao)]
 mod xiao {
@@ -50,7 +80,7 @@ mod xiao {
     }
 }
 
-#[cfg(not(any(feature = "board-adapter", board_xiao)))]
+#[cfg(not(any(feature = "board-adapter", board_xiao, feature = "board-rt1170-reset")))]
 mod devkit {
     pub struct Board;
 
@@ -432,3 +462,108 @@ mod adapter {
 pub const WIFI_MAX_TX_QDBM: Option<i8> = Some(60);
 #[cfg(not(feature = "board-xiao-s3"))]
 pub const WIFI_MAX_TX_QDBM: Option<i8> = None;
+
+/// The pins a contact can be on (`contact`), as the board labels them in
+/// lower case, and the contacts when none are configured. Pins that the
+/// firmware uses otherwise, the flash and PSRAM, the strapping pins and
+/// UART0's TX (the log) are refused.
+#[cfg(not(any(feature = "board-adapter", board_xiao, feature = "board-rt1170-reset")))]
+pub mod contact_pins {
+    pub const DEFAULT: &str = "";
+
+    /// The YD-ESP32-S3 labels its pins with their GPIO numbers: `io4` is
+    /// GPIO4.
+    pub fn gpio(pin: &str) -> Result<u8, &'static str> {
+        let n: u8 = pin
+            .strip_prefix("io")
+            .and_then(|n| n.parse().ok())
+            .ok_or("name a pin by its GPIO number, such as io4")?;
+        match n {
+            1..=18 | 21 | 38..=42 | 47 => Ok(n),
+            _ => Err("free pins are io1 to io18, io21, io38 to io42 and io47"),
+        }
+    }
+}
+
+/// The adapter board's only output on a header is the UART's TX (IO33,
+/// through the level translator and 330 ohm): `tx`. A contact there takes
+/// the UART header, which is then not bridged. IO33 is pulled up while the
+/// chip resets and boots, so the contact closes for about a second then.
+/// RX cannot drive: its translator points into the chip.
+#[cfg(feature = "board-adapter")]
+pub mod contact_pins {
+    pub const DEFAULT: &str = "";
+
+    pub fn gpio(pin: &str) -> Result<u8, &'static str> {
+        match pin {
+            "tx" => Ok(33),
+            "rx" => Err("RX is an input: its level translator points into the chip"),
+            _ => Err("the adapter board's only contact pin is tx, the UART header's TX"),
+        }
+    }
+}
+
+/// The XIAO's pins `d0` to `d10`. D6 is UART0's TX, where the log goes; D7
+/// is UART0's RX, the second shell's (a contact there takes it, and the
+/// shell on UART0 is left out). D9 and D10 are the UART to the target.
+#[cfg(feature = "board-xiao-s3")]
+pub mod contact_pins {
+    pub const DEFAULT: &str = "";
+
+    pub fn gpio(pin: &str) -> Result<u8, &'static str> {
+        let n: u8 = pin
+            .strip_prefix('d')
+            .and_then(|n| n.parse().ok())
+            .ok_or("the XIAO's pins are d0 to d10")?;
+        match n {
+            0..=5 => Ok(n + 1),
+            6 => Err("D6 is UART0 TX, where the log goes"),
+            7 => Ok(44),
+            8 => Ok(7),
+            9 | 10 => Err("D9 and D10 are the UART to the target"),
+            _ => Err("the XIAO's pins are d0 to d10"),
+        }
+    }
+}
+
+/// The XIAO ESP32C3's pins `d0` to `d10`. D6 is UART0's TX (the log), D8 and
+/// D10 the UART to the target, D9 the BOOT button.
+#[cfg(feature = "board-xiao-c3")]
+pub mod contact_pins {
+    pub const DEFAULT: &str = "";
+
+    pub fn gpio(pin: &str) -> Result<u8, &'static str> {
+        let n: u8 = pin
+            .strip_prefix('d')
+            .and_then(|n| n.parse().ok())
+            .ok_or("the XIAO's pins are d0 to d10")?;
+        match n {
+            0..=5 => Ok(n + 2),
+            6 => Err("D6 is UART0 TX, where the log goes"),
+            7 => Ok(20),
+            8 | 10 => Err("D8 and D10 are the UART to the target"),
+            9 => Err("D9 is the BOOT button"),
+            _ => Err("the XIAO's pins are d0 to d10"),
+        }
+    }
+}
+
+/// The relay K1 is the board's only contact: IO33, through 470 ohm to the
+/// TLP241A's LED, held off by 100 k to ground until the firmware drives it.
+#[cfg(feature = "board-rt1170-reset")]
+pub mod contact_pins {
+    pub const DEFAULT: &str = "reset=k1";
+
+    pub fn gpio(pin: &str) -> Result<u8, &'static str> {
+        match pin {
+            "k1" => Ok(33),
+            _ => Err("the board's only contact is k1, the relay on J1's nSRST"),
+        }
+    }
+}
+
+/// The status LED of a board that has one for `led`.
+#[cfg(feature = "board-rt1170-reset")]
+pub const STATUS_LED_GPIO: Option<u8> = Some(34);
+#[cfg(not(feature = "board-rt1170-reset"))]
+pub const STATUS_LED_GPIO: Option<u8> = None;

@@ -24,11 +24,15 @@ jobs:
         # bridged); the ESP32-C3 is a RISC-V chip without PSRAM, built for
         # another target and without the USB host component. `adapter` is the
         # board in hardware/board; it is built here but not offered by the
-        # installer until a board has been made and tested.
-        variant: [n16r8, n8r8, n8r2, adapter, xiao-s3, xiao-c3]
+        # installer until a board has been made and tested. `rt1170-reset`
+        # is the RT1170 reset board of usb-imx-rt1170-evk-reset (buttons
+        # only); not on the site either.
+        variant: [n16r8, n8r8, n8r2, adapter, xiao-s3, xiao-c3, rt1170-reset]
         include:
           - variant: adapter
             features: --features board-adapter
+          - variant: rt1170-reset
+            features: --features board-rt1170-reset
           - variant: xiao-s3
             features: --features board-xiao-s3
           - variant: xiao-c3
@@ -118,6 +122,7 @@ jobs:
           cp web/* site/
           rm site/manifest.json
           rm -rf dist/firmware-adapter   # untested board: not on the site or in releases yet
+          rm -rf dist/firmware-rt1170-reset   # a board of another project, flashed by its owner
           for d in dist/firmware-*; do
             v=${d#dist/firmware-}
             mkdir -p "site/firmware/$v"
