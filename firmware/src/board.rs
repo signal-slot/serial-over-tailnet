@@ -153,7 +153,9 @@ mod adapter {
     /// TUSB320LAI over I2C: ADDR low (port A) is 0x47, high (port B) 0x67.
     const TUSB320_ADDR: [u8; 2] = [0x47, 0x67];
     const TUSB320_CSR_CURRENT: u8 = 0x08; // CURRENT_MODE_DETECT in bits 5:4
+    const TUSB320_CSR_ATTACHED: u8 = 0x09; // ATTACHED_STATE in bits 7:6
     const TUSB320_CSR_MODE: u8 = 0x0A; // MODE_SELECT in bits 5:4, DISABLE_TERM bit 0
+    const ATTACHED_SNK: u8 = 0b10;
     const MODE_UFP: u8 = 0b01;
     const MODE_DFP: u8 = 0b10;
     const I2C_TIMEOUT_MS: u64 = 50;
@@ -263,7 +265,19 @@ mod adapter {
                 // The PC's port stays a sink, the target's becomes a source:
                 // two role-toggling ports would resolve at random against a
                 // dual-role PC or target.
+                // A port already attached as a sink is left alone: setting
+                // the mode drops the CC terminations, which a PC's own USB-C
+                // port takes for an unplug and cuts the 5 V the board runs on
+                // (seen as a reset every second until the PC gave up on the
+                // port; a hub's Type-A port does not care).
+                let pc_is_sink = matches!(
+                    read(&mut lines.i2c, powered_by, TUSB320_CSR_ATTACHED),
+                    Ok(csr) if csr >> 6 == ATTACHED_SNK
+                );
                 for (port, mode) in [(powered_by, MODE_UFP), (target, MODE_DFP)] {
+                    if port == powered_by && pc_is_sink {
+                        continue;
+                    }
                     if let Err(e) = set_mode(&mut lines.i2c, port, mode) {
                         warn!("board: TUSB320 of port {port:?}: {e:#}");
                     }
