@@ -150,7 +150,7 @@ def placement(fp, code):
 def placements(board):
     """(reference, x, y, on the bottom, rotation, check) as JLCPCB reads them: y up, as
     in the Gerbers."""
-    codes = {p[0]: p[4] for p in design.PARTS if p[4]}
+    codes = {p[0]: p[4] for p in design.PARTS if p[4] and p[0] not in design.OPTIONAL}
     for fp in board.GetFootprints():
         ref = fp.GetReference()
         if ref not in codes:
@@ -178,8 +178,9 @@ def main():
         for name in sorted(os.listdir(gerbers)):
             z.write(os.path.join(gerbers, name), name)
 
-    # Parts JLCPCB places: everything with a part number (test pads have none).
-    placed = {p[0]: p for p in design.PARTS if p[4]}
+    # Parts JLCPCB places: everything with a part number (test pads have none) that is
+    # not optional.
+    placed = {p[0]: p for p in design.PARTS if p[4] and p[0] not in design.OPTIONAL}
     groups = collections.OrderedDict()
     for ref, _, value, footprint, lcsc, _ in placed.values():
         # One line per part number; the first part's value names it.

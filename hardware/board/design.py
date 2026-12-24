@@ -122,6 +122,11 @@ PARTS = [
     ("SW1", "Switch:SW_Push", "BOOT", "Button_Switch_SMD:SW_Push_1P1T_XKB_TS-1187A", "C318884", {"1": "BOOT", "2": "GND"}),
     ("D1", "Device:LED", "red", "LED_SMD:LED_0603_1608Metric", "C2286", {"1": "GND", "2": "LED_A"}),
 ]
+
+# Parts JLCPCB leaves out (not in fab/bom.csv or fab/cpl.csv): the footprint stays, and
+# whoever needs the part solders it. The UART header: most boards bridge USB only, and a
+# through-hole part costs hand soldering on every board.
+OPTIONAL = {"J3"}
 # M2 mounting holes for a case, in the three corners that have room (layout.py). Not plated: the two at the top are in
 # the bare strip under the antenna.
 for _ref in ("H1", "H2", "H3"):

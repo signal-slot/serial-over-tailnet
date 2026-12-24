@@ -137,7 +137,7 @@ def place(items, lib_defs, ref, lib_id, value, footprint, lcsc, pins, x, y):
     x0, x1, y0, y1 = extent(sym)
     inst = [Sym("symbol"), [Sym("lib_id"), lib_id], [Sym("at"), x, y, 0], [Sym("unit"), 1],
             [Sym("exclude_from_sim"), Sym("no")], [Sym("in_bom"), Sym("yes")], [Sym("on_board"), Sym("yes")],
-            [Sym("dnp"), Sym("no")], [Sym("uuid"), uid("sym", ref)],
+            [Sym("dnp"), Sym("yes" if ref in design.OPTIONAL else "no")], [Sym("uuid"), uid("sym", ref)],
             [Sym("property"), "Reference", ref, [Sym("at"), x + x0, y - y1 - 2 * G, 0], text_effects("left")],
             [Sym("property"), "Value", value, [Sym("at"), x + x0, y - y1 - G, 0], text_effects("left")],
             [Sym("property"), "Footprint", footprint, [Sym("at"), x, y, 0], text_effects(hide=True)],

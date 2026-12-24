@@ -22,8 +22,10 @@ comes from and adds mounting holes; it has not been made yet.*
   output sets the switch's default, so the board routes the right way even before the
   firmware runs. 5 V to the target goes through an AP22653 current limiter (490 mA) per
   port, which the firmware turns on while that port's detector sees a sink attached.
-- A 2.54 mm right-angle pin header (on the top, in the corner beside port B, pins out of
-  the long edge) for a target's UART: G, TX, RX. TX and RX go through two SN74LVC1T45 level translators
+- The holes for a 2.54 mm right-angle pin header (on the top, in the corner beside port B, pins out of
+  the long edge) for a target's UART: G, TX, RX. The header is optional: JLCPCB does not fit it
+  (`OPTIONAL` in `design.py`), and a board that bridges a UART gets one soldered in by hand
+  (any 1 × 3 right-angle header; JLCPCB's is C32713262). TX and RX go through two SN74LVC1T45 level translators
   whose target side is supplied by VREF, which the slide switch in the middle of the same edge sets
   to 3.3 V or 1.8 V (an AP2112K-1.8). `1V8` and `3V3` are printed at the switch's two
   ends on the bottom and side by side above it on the top; the knob selects the voltage on
@@ -129,7 +131,8 @@ will do.
 
 Rough cost, from JLCPCB's price lists in November 2026 and not from a quote: about 160 USD
 for five boards (Standard assembly on both sides, about 10 USD of parts per board, a
-loading fee for each of the dozen "extended" part types, hand soldering for the header).
+loading fee for each of the dozen "extended" part types). That figure included hand
+soldering for the header, which is no longer fitted.
 
 ## Design rules
 

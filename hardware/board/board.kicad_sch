@@ -8350,7 +8350,7 @@
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
-		(dnp no)
+		(dnp yes)
 		(uuid "3eea4788-04cd-58d2-8657-8b09c2d90a6d")
 		(property "Reference" "J3"
 			(at 495.3 91.44 0)
