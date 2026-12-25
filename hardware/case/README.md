@@ -2,6 +2,7 @@
 
 A one-piece, open-top box for the VCC-GND Studio YD-ESP32-S3 (`YD-ESP32-23 2022-v1.3`).
 The board slides in from the top, USB-C end up, and stops with the receptacles flush with the rim.
+The case for our own adapter board (revision 1) is in [`adapter-rev1/`](adapter-rev1/README.md).
 
 | File | Board | Outer size (W × D × H) |
 | --- | --- | --- |
