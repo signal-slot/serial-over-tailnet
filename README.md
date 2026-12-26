@@ -335,7 +335,8 @@ On the RSH-A10 the ten sockets are `1`, `2`, `3.1` to `3.4` and `4.1` to `4.4` (
 Two ways in:
 
 - An MCP server on TCP 80, made for agents. `http://<hostname>/mcp/<port>` offers `power_status`, `power_on`, `power_off` and `power_cycle` for that port alone. `http://<hostname>/mcp/serial/<serial number>` is the port the USB device with that serial number is plugged into, wherever that is, so the address stays right when a board moves to another socket; while the port is off and the device unseen, the port it was last seen on is used. `http://<hostname>/mcp` has the same tools with a `port` argument, and `list_ports`. A port with a hub behind it is not switched here: that would cut every port of the hub behind it. Several requests are served at once.
-- Lines over TCP on the configured port (35930 by default), for people: `nc <hostname> 35930`, then `status`, `on <port>...`, `off <port>...`, `cycle <port>... [Ns]` (off for N seconds, 2 by default) and `help`.
+- Lines over TCP on the configured port (35930 by default), for people: `nc <hostname> 35930`, then `status`, `on <port>...`, `off <port>...`, `cycle <port>... [Ns]` (off for N seconds, 2 by default), `restart` and `help`.
+  `restart` restarts the board itself: the hub is reset and every port goes off and on. It is the way out when part of the hub stopped answering (a port shown as `hub` whose own ports are missing) and nobody is near the board.
 
 ```
 $ nc usb-power-01 35930

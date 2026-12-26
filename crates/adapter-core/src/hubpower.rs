@@ -33,6 +33,7 @@ status               every port: power, and what is connected
 on <port>...         switch power on (a port is a path: 2, 3.1)
 off <port>...        switch power off
 cycle <port>... [Ns] off for N seconds (default 2), then on
+restart              restart the adapter: the hub is reset, every port goes off and on
 help                 this text
 ";
 
@@ -40,8 +41,18 @@ help                 this text
 pub enum Command {
     Status,
     Help,
-    Power { ports: Vec<String>, on: bool },
-    Cycle { ports: Vec<String>, off_ms: u32 },
+    Power {
+        ports: Vec<String>,
+        on: bool,
+    },
+    Cycle {
+        ports: Vec<String>,
+        off_ms: u32,
+    },
+    /// Restart the adapter. The hub is reset with it and every port loses
+    /// power until the hub is enumerated again: the way out when a hub chip
+    /// stopped answering and nobody is near the board.
+    Restart,
 }
 
 /// Reads one line from a client. `Ok(None)` for an empty line.
@@ -68,6 +79,10 @@ pub fn parse(line: &str) -> Result<Option<Command>, String> {
     Ok(Some(match verb {
         "status" | "s" => Command::Status,
         "help" | "?" => Command::Help,
+        "restart" if args.is_empty() => Command::Restart,
+        "restart" => {
+            return Err("usage: restart (it takes no port: every port goes off and on)".into())
+        }
         "on" => Command::Power {
             ports: ports(&args)?,
             on: true,
@@ -310,6 +325,9 @@ mod tests {
     fn parses_commands() {
         assert_eq!(parse("  "), Ok(None));
         assert_eq!(parse("status"), Ok(Some(Command::Status)));
+        assert_eq!(parse("restart"), Ok(Some(Command::Restart)));
+        // Not a way to switch one port: a port after it is a mistake.
+        assert!(parse("restart 4").is_err());
         assert_eq!(
             parse("off 1 3.2"),
             Ok(Some(Command::Power {

@@ -570,6 +570,8 @@ impl Server {
         };
         match cmd {
             Command::Help => hubpower::HELP.into(),
+            // Done by `session`, after the answer is on its way.
+            Command::Restart => "restarting: every port goes off and on\n".into(),
             Command::Status => {
                 let ports = self.port_states();
                 if ports.is_empty() {
@@ -626,15 +628,24 @@ impl Server {
                         if b == b'\n' || b == b'\r' {
                             let text = String::from_utf8_lossy(&line).into_owned();
                             line.clear();
-                            let reply = match hubpower::parse(&text) {
+                            let parsed = hubpower::parse(&text);
+                            let restart = parsed == Ok(Some(Command::Restart));
+                            let reply = match parsed {
                                 Ok(None) => continue,
                                 Ok(Some(cmd)) => self.run(cmd),
                                 Err(e) => format!("error: {e}\n"),
                             };
-                            if conn
-                                .write_all(reply.replace('\n', "\r\n").as_bytes())
-                                .is_err()
-                            {
+                            let sent = conn.write_all(reply.replace('\n', "\r\n").as_bytes());
+                            if restart {
+                                // The answer needs a moment to leave the board.
+                                warn!("hubpower: restart asked by {}", conn.peer_addr());
+                                std::thread::sleep(Duration::from_secs(1));
+                                conn.close();
+                                std::thread::sleep(Duration::from_millis(500));
+                                // SAFETY: restarts the chip; nothing to keep.
+                                unsafe { sys::esp_restart() };
+                            }
+                            if sent.is_err() {
                                 return;
                             }
                         } else if line.len() < 256 {
